@@ -436,7 +436,7 @@ final class AppModel {
         }
     }
 
-    func activate(_ connection: SavedConnection, opening: OpeningScreen = .lastChat) async {
+    func activate(_ connection: SavedConnection, opening launchScreen: OpeningScreen = .lastChat) async {
         saveTask?.cancel(); saveTask = nil
         await persistNow()
         reconnectTask?.cancel(); reconnectTask = nil
@@ -468,7 +468,7 @@ final class AppModel {
         historyIndex = workspace.historyIndex ?? ConversationIndex(legacy: workspace.sessions)
         let restoredChat = await loadChat(workspace.selected)
         guard generation == connectionGeneration else { return }
-        selected = opening == .workspace ? nil : restoredChat
+        selected = launchScreen == .workspace ? nil : restoredChat
         profile = restoredChat?.profile ?? profiles.first?.name ?? "default"
         sessions = historyIndex[profile]
         transcript = Transcript(messages: selected?.messages ?? [], lastSequence: selected?.lastSequence ?? 0)
