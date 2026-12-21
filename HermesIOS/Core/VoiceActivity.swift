@@ -115,3 +115,20 @@ struct VoiceEvidenceWindow {
         voicedDuration = min(span, max(0, voicedDuration))
     }
 }
+
+/// Rolling microphone display. Samples are linear 16-bit RMS levels from VoiceAudioEngine.
+struct DictationMeter: Equatable {
+    private(set) var levels = Array(repeating: 0.0, count: 64)
+
+    mutating func push(rms: Double) {
+        let amplitude = VoiceActivity.normalizedLevel(rms: rms)
+        let level = sqrt(max(0, amplitude - 0.001) / 0.999)
+        levels.removeFirst()
+        levels.append(level)
+    }
+
+    static func elapsed(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}

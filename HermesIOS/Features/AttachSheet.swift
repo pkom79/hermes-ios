@@ -10,16 +10,34 @@ struct AttachPanel: View {
     let attached: Int
     let limit: Int
     let choose: (AttachChoice) -> Void
+    let newSide: (() -> Void)?
+    let voice: (() -> Void)?
 
     private var remaining: Int { max(0, limit - attached) }
     private let cameraAvailable = UIImagePickerController.isSourceTypeAvailable(.camera)
 
     var body: some View {
-        HStack(spacing: 6) {
-            item("Camera", symbol: "camera", enabled: cameraAvailable && remaining > 0, id: "attach-camera") { choose(.camera) }
-            item("Photos", symbol: "photo.on.rectangle", enabled: remaining > 0, id: "attach-photos") { choose(.photos) }
-            item("Files", symbol: "doc", enabled: remaining > 0, id: "attach-files") { choose(.files) }
-        }
+        VStack(spacing: 0) {
+            if let newSide {
+                Button(action: newSide) {
+                    Label("New side chat", systemImage: "bubble.left.and.bubble.right")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }.accessibilityIdentifier("new-side-chat")
+                Divider()
+            }
+            if let voice {
+                Button(action: voice) {
+                    Label("Voice conversation", systemImage: "waveform")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                Divider()
+            }
+            HStack(spacing: 6) {
+                item("Camera", symbol: "camera", enabled: cameraAvailable && remaining > 0, id: "attach-camera") { choose(.camera) }
+                item("Photos", symbol: "photo.on.rectangle", enabled: remaining > 0, id: "attach-photos") { choose(.photos) }
+                item("Files", symbol: "doc", enabled: remaining > 0, id: "attach-files") { choose(.files) }
+            }
+        }.font(.subheadline.weight(.medium)).buttonStyle(.plain)
         .padding(10)
         .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(AppTheme.line))
