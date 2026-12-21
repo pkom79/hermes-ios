@@ -2,8 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>WorkspaceName</key>
+	<string>$(WORKSPACE_DISPLAY_NAME)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Hermès iOS</string>
+	<string>Hermes PK</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -35,11 +37,11 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Prenez une photo à envoyer à votre agent Hermes dans la conversation.</string>
+	<string>Take a photo to share in your Hermes chat.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Hermès iOS se connecte à votre agent Hermes sur votre réseau privé ou Tailscale.</string>
+	<string>Hermes PK connects to your Hermes agent on your private network or Tailscale.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Parlez avec votre agent depuis l’iPhone. Votre serveur Hermes transcrit votre parole et prépare ses réponses vocales.</string>
+	<string>Talk to Hermes on your iPhone. Your Hermes server transcribes your speech and prepares its voice responses.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

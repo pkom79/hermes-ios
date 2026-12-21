@@ -19,7 +19,7 @@ struct HermesLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 1) {
                         Text(context.state.title).font(.headline).lineLimit(1)
-                        Text(context.isStale && context.attributes.kind == "call" ? "Appel interrompu" : context.state.detail).font(.subheadline).foregroundStyle(ActivityStyle.detailColor(context.state)).lineLimit(1)
+                        Text(context.isStale && context.attributes.kind == "call" ? "Call interrupted" : context.state.detail).font(.subheadline).foregroundStyle(ActivityStyle.detailColor(context.state)).lineLimit(1)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) { ActivityButtons(kind: context.attributes.kind, state: context.state, stale: context.isStale).padding(.top, 6) }
@@ -78,7 +78,7 @@ private struct ActivityClock: View {
     let state: HermesActivityAttributes.ContentState
     var body: some View {
         if state.isFinished {
-            Text("Prêt").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+            Text("Ready").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
         } else {
             Text(state.start, style: .timer).font(.callout.monospacedDigit().weight(.medium)).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.trailing)
         }
@@ -97,16 +97,16 @@ private struct ActivityButtons: View {
         } else if kind == "call" {
             HStack(spacing: 10) {
                 Button(intent: ToggleMuteIntent()) {
-                    Label(state.muted ? "Activer le micro" : "Couper le micro", systemImage: state.muted ? "mic.fill" : "mic.slash.fill")
+                    Label(state.muted ? "Enable microphone" : "Mute microphone", systemImage: state.muted ? "mic.fill" : "mic.slash.fill")
                         .labelStyle(PillLabel()).background(.white.opacity(0.14), in: Capsule())
                 }.buttonStyle(.plain)
                 Button(intent: EndCallIntent()) {
-                    Label("Raccrocher", systemImage: "phone.down.fill").labelStyle(PillLabel()).background(Color(red: 0.86, green: 0.24, blue: 0.20), in: Capsule())
+                    Label("Hang up", systemImage: "phone.down.fill").labelStyle(PillLabel()).background(Color(red: 0.86, green: 0.24, blue: 0.20), in: Capsule())
                 }.buttonStyle(.plain)
             }
         } else if !state.isFinished {
             Button(intent: StopReplyIntent()) {
-                Label("Arrêter la réponse", systemImage: "stop.fill").labelStyle(PillLabel()).background(.white.opacity(0.14), in: Capsule())
+                Label("Stop generating", systemImage: "stop.fill").labelStyle(PillLabel()).background(.white.opacity(0.14), in: Capsule())
             }.buttonStyle(.plain)
         }
     }
@@ -129,7 +129,7 @@ private struct LockScreenActivity: View {
                 ActivityOrb(state: context.state, size: 50)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(context.state.title).font(.headline).foregroundStyle(.white).lineLimit(1)
-                    Text(context.isStale && context.attributes.kind == "call" ? "Appel interrompu" : context.state.detail).font(.subheadline).foregroundStyle(ActivityStyle.detailColor(context.state)).lineLimit(1)
+                    Text(context.isStale && context.attributes.kind == "call" ? "Call interrupted" : context.state.detail).font(.subheadline).foregroundStyle(ActivityStyle.detailColor(context.state)).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 ActivityClock(state: context.state)

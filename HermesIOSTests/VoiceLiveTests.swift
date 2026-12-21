@@ -63,9 +63,9 @@ final class VoiceLiveTests: XCTestCase {
                           running: true, receivedReply: false, tools: [])
         }
         XCTAssertNil(next(101))
-        XCTAssertEqual(next(102), "Je m’en occupe.")
+        XCTAssertEqual(next(102), "I'll take care of it.")
         XCTAssertNil(next(109))
-        XCTAssertEqual(next(110), "Je travaille encore sur votre demande.")
+        XCTAssertEqual(next(110), "I'm still working on your request.")
         XCTAssertNil(next(120))
         XCTAssertNil(next(200))
     }
@@ -91,16 +91,16 @@ final class VoiceLiveTests: XCTestCase {
             progress.next(now: time, lastSpeechAt: 100, lastOutputAt: 0,
                           running: true, receivedReply: false, tools: tools)
         }
-        XCTAssertEqual(next(102, []), "Je m’en occupe.")
-        XCTAssertEqual(next(110, [search, privateTool, completed]), "Je recherche les informations sur le web.")
+        XCTAssertEqual(next(102, []), "I'll take care of it.")
+        XCTAssertEqual(next(110, [search, privateTool, completed]), "I'm looking for information on the web.")
         XCTAssertNil(next(111, [read]))
-        XCTAssertEqual(next(118, [search, read]), "Je consulte les fichiers nécessaires.")
+        XCTAssertEqual(next(118, [search, read]), "I'm looking at the necessary files.")
         XCTAssertNil(next(130, [privateTool, completed]))
         // Unknown tool names never become spoken content; a fresh delegation resets the cap.
         var fresh = VoiceLiveProgress(startedAt: 200)
         XCTAssertEqual(fresh.next(now: 210, lastSpeechAt: 201, lastOutputAt: 201,
                                  running: true, receivedReply: false, tools: [privateTool, completed]),
-                       "Je travaille encore sur votre demande.")
+                       "I'm still working on your request.")
     }
 
     func testReplyOrCompletionSuppressesLateProgress() {

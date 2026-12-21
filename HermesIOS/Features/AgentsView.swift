@@ -16,7 +16,7 @@ struct QuickProfilePicker: View {
         let recent = bots.filter { $0.pinned != true && model.lastVisited(profile: $0.name) != nil }
             .sorted { (model.lastVisited(profile: $0.name) ?? .distantPast) > (model.lastVisited(profile: $1.name) ?? .distantPast) }
         let others = bots.filter { $0.pinned != true && model.lastVisited(profile: $0.name) == nil }
-        return [("Épinglés", pinned), ("Récents", recent), (pinned.isEmpty && recent.isEmpty ? "Vos agents" : "Autres agents", others)]
+        return [("Pinned", pinned), ("Recent", recent), (pinned.isEmpty && recent.isEmpty ? "Your agents" : "Other agents", others)]
             .filter { !$0.1.isEmpty }
     }
 
@@ -25,7 +25,7 @@ struct QuickProfilePicker: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
-                        Label(model.activeConnection?.name ?? (model.demo ? "Aperçu" : "Hermes"), systemImage: "server.rack")
+                        Label(model.activeConnection?.name ?? (model.demo ? "Preview" : "Hermes"), systemImage: "server.rack")
                             .font(.caption).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             .padding(.horizontal, 14)
                         ForEach(sections, id: \.title) { section in
@@ -36,20 +36,20 @@ struct QuickProfilePicker: View {
                         }
                         if sections.isEmpty && !model.demo && model.state != .offline { SkeletonRows(count: 3) }
                         if !model.demo && model.state != .connected {
-                            Text("Reconnectez Hermes pour changer d’agent.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14)
+                            Text("Reconnect Hermes to change agent.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14)
                         }
                     }.padding(.horizontal, 18).padding(.bottom, 16)
                 }.onAppear { proxy.scrollTo(model.profile, anchor: .center) }
             }
             .background(AppTheme.background)
-            .navigationTitle("Vos agents").navigationBarTitleDisplayMode(.large)
+            .navigationTitle("Your agents").navigationBarTitleDisplayMode(.large)
             .toolbar {
                 AppToolbarItem(placement: .topBarTrailing) {
-                    AppCloseButton(label: "Revenir au chat") { close() }.accessibilityIdentifier("return-to-chat")
+                    AppCloseButton(label: "Back to chat") { close() }.accessibilityIdentifier("return-to-chat")
                 }
                 AppToolbarItem(placement: .bottomBar) {
                     Button { managing = true } label: {
-                        Label("Gérer les agents", systemImage: "person.crop.circle.badge.gearshape").labelStyle(.titleAndIcon)
+                        Label("Manage agents", systemImage: "person.crop.circle.badge.gearshape").labelStyle(.titleAndIcon)
                             .font(.subheadline.weight(.medium))
                     }.accessibilityIdentifier("manage-agents")
                 }
@@ -87,7 +87,7 @@ struct QuickProfilePicker: View {
                 .contentShape(RoundedRectangle(cornerRadius: 20))
         }.buttonStyle(.plain).disabled(model.opening || model.sending || model.voiceActive || (!model.demo && model.state != .connected))
             .accessibilityIdentifier("quick-profile-\(agent.name)")
-            .accessibilityValue(unread ? "Conversation non lue" : current ? "Agent sélectionné" : "")
+            .accessibilityValue(unread ? "Unread conversation" : current ? "Selected agent" : "")
             .accessibilityAddTraits(current ? .isSelected : [])
     }
 }
@@ -96,8 +96,8 @@ private enum ConversationFilter: String, CaseIterable {
     case conversations, unread, archived
     var title: String {
         switch self {
-        case .conversations: "Toutes"
-        case .unread: "Non lues"
+        case .conversations: "All"
+        case .unread: "Unread"
         case .archived: "Archives"
         }
     }
@@ -149,7 +149,7 @@ struct SessionsView: View {
             if calendar.isDateInYesterday(item.updated) { return 1 }
             return item.updated >= week ? 2 : 3
         }
-        return ["Aujourd’hui", "Hier", "Les 7 derniers jours", "Plus tôt"].enumerated().compactMap { index, title in
+        return ["Aujourd’hui", "Yesterday", "Last 7 days", "Earlier"].enumerated().compactMap { index, title in
             guard let rows = grouped[index], !rows.isEmpty else { return nil }
             return (title, rows)
         }
@@ -160,14 +160,14 @@ struct SessionsView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .center, spacing: 14) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Retrouver le fil.").font(.system(.title2, design: .serif)).tracking(-0.6).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        Text("Pick up where you left off.").font(.system(.title2, design: .default)).tracking(-0.6).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         Text("\(model.agent?.title ?? "Hermes") · \(conversations.count) conversation\(conversations.count == 1 ? "" : "s")")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                     AgentAvatar(name: model.profile, size: 42)
                 }.padding(.top, 12).padding(.bottom, 2)
-                AppSegmented(title: "Historique", selection: $filter, options: ConversationFilter.allCases.map { (value: $0, label: $0.title) }, identifier: "history-filter")
+                AppSegmented(title: "History", selection: $filter, options: ConversationFilter.allCases.map { (value: $0, label: $0.title) }, identifier: "history-filter")
                 if !model.demo && model.state != .connected {
                     ConnectionIndicator(model: model)
                 }
@@ -175,18 +175,18 @@ struct SessionsView: View {
                     HStack(spacing: 12) {
                         Text(loadError).font(.caption).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
-                        Button("Réessayer") { Task { await refresh() } }.font(.caption.weight(.medium)).disabled(loading)
+                        Button("Try again") { Task { await refresh() } }.font(.caption.weight(.medium)).disabled(loading)
                     }.padding(14).background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 20))
                 }
                 if (loading || (!model.demo && model.state == .connecting)) && conversations.isEmpty {
                     VStack(spacing: 8) { SkeletonRows(count: 5, avatar: false, card: true) }
                 } else if conversations.isEmpty {
-                    ContentUnavailableView(archived ? "Aucune archive" : "Tout commence ici",
+                    ContentUnavailableView(archived ? "No archived chats" : "It all starts here.",
                         systemImage: archived ? "archivebox" : "bubble.left.and.bubble.right",
-                        description: Text(archived ? "Les conversations archivées restent disponibles ici." : "Vos échanges avec cet agent apparaîtront ici. Une idée suffit pour commencer."))
+                        description: Text(archived ? "Archived conversations remain available here." : "Your exchanges with this agent will appear here. One idea is enough to start."))
                 } else if filtered.isEmpty && filter == .unread && search.isEmpty {
-                    ContentUnavailableView("Vous êtes à jour", systemImage: "checkmark.bubble",
-                        description: Text("Les conversations avec une nouvelle activité apparaîtront ici."))
+                    ContentUnavailableView("You're up to date.", systemImage: "checkmark.bubble",
+                        description: Text("Conversations with a new activity will appear here."))
                 } else if filtered.isEmpty {
                     ContentUnavailableView.search(text: search)
                 } else {
@@ -200,7 +200,7 @@ struct SessionsView: View {
                     }
                 }
                 if !model.demo, resultScope == queryScope, search.isEmpty, loadedRows.count < total {
-                    Button(loading ? "Chargement…" : "Conversations plus anciennes") { Task { await loadPage(more: true) } }.disabled(loading).frame(minHeight: 44)
+                    Button(loading ? "Loading…" : "Older conversations") { Task { await loadPage(more: true) } }.disabled(loading).frame(minHeight: 44)
                 }
             }.padding(.horizontal, 22).padding(.bottom, 24).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.scrollDismissesKeyboard(.interactively)
@@ -210,7 +210,7 @@ struct SessionsView: View {
             .appNavigationBar()
             .toolbar {
                 AppToolbarItem(placement: .topBarTrailing) {
-                    AppCloseButton(label: "Fermer les conversations") { close() }
+                    AppCloseButton(label: "Close conversations") { close() }
                         .accessibilityIdentifier("return-to-chat")
                 }
             }
@@ -222,13 +222,13 @@ struct SessionsView: View {
                 do { try await Task.sleep(for: .milliseconds(300)); try Task.checkCancellation() } catch { return }
                 await loadPage(more: false)
             }
-            .appAlert("Renommer la conversation", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-                TextField("Titre", text: $renamedTitle)
-                Button("Enregistrer") {
+            .appAlert("Rename conversation", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Title", text: $renamedTitle)
+                Button("Save") {
                     guard let row = renaming else { return }; renaming = nil
                     Task { do { try await model.updateConversation(row, patch: ["title": .string(renamedTitle)]); await loadPage(more: false) } catch { loadError = error.localizedDescription } }
                 }
-                Button("Annuler", role: .cancel) { renaming = nil }
+                Button("Cancel", role: .cancel) { renaming = nil }
             }
     }
 
@@ -283,8 +283,8 @@ struct SessionsView: View {
             .appContextMenu {
                 // The native canonical title is an identity; edit the bot's display name in Agents.
                 if !isBotChat {
-                AppMenuButton("Renommer", systemImage: "pencil") { renamedTitle = session.title; renaming = session }
-                AppMenuButton(archived ? "Restaurer" : "Archiver", systemImage: archived ? "tray.and.arrow.up" : "archivebox") {
+                AppMenuButton("Rename", systemImage: "pencil") { renamedTitle = session.title; renaming = session }
+                AppMenuButton(archived ? "Restore" : "Archive", systemImage: archived ? "tray.and.arrow.up" : "archivebox") {
                     Task { do { try await model.updateConversation(session, patch: ["archived": .bool(!archived)]); await loadPage(more: false) } catch { loadError = error.localizedDescription } }
                 }.disabled(current && model.transcript.running)
                 }
@@ -302,18 +302,18 @@ struct SessionsView: View {
         HStack(spacing: 10) {
             HStack(spacing: 9) {
                 Image(systemName: "magnifyingglass").font(.system(size: 15)).foregroundStyle(.secondary)
-                TextField("Rechercher", text: $search).font(.subheadline).focused($searching).submitLabel(.search)
-                    .onSubmit { searching = false }.accessibilityLabel("Rechercher une conversation").accessibilityIdentifier("history-search")
+                TextField("Search", text: $search).font(.subheadline).focused($searching).submitLabel(.search)
+                    .onSubmit { searching = false }.accessibilityLabel("Search for a conversation").accessibilityIdentifier("history-search")
                 if !search.isEmpty {
                     Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary).frame(width: 28, height: 44) }
-                        .accessibilityLabel("Effacer la recherche")
+                        .accessibilityLabel("Clear Search")
                 }
             }.padding(.horizontal, 14).frame(minHeight: 50).background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(AppTheme.line))
             Button { model.newChat(); close() } label: {
                 Image(systemName: "square.and.pencil").font(.system(size: 20, weight: .medium))
                     .frame(width: 50, height: 50).foregroundStyle(.white).background(AppTheme.accent, in: Circle())
-            }.disabled(model.sending || model.voiceActive).accessibilityLabel("Nouvelle conversation")
+            }.disabled(model.sending || model.voiceActive).accessibilityLabel("New chat")
         }.buttonStyle(.plain).padding(.horizontal, 18).padding(.vertical, 12).frame(maxWidth: 720).frame(maxWidth: .infinity)
             .barBackground()
     }

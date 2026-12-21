@@ -1,0 +1,7 @@
+# Hermes PK on iPhone
+
+The Workspace layout keeps Chat, History, Agents and Tools within thumb reach. The keyboard and attachment picker temporarily take the place of the bottom controls. New Chat opens the workspace with the keyboard dismissed. Suggestions append editable text to the draft. The two recent conversations come from the active profile and full history stays available.
+
+Use #FAFAFA and #090A20 for light and dark backgrounds, #2626DE for filled controls and outgoing messages, and lighter periwinkle for dark-mode links. Use the wing mark and a condensed Dynamic Type heading on the blue greeting panel. Keep the body in the iOS system font. The personal greeting uses the optional WORKSPACE_DISPLAY_NAME build setting. Keep names and credentials out of the shared source.
+
+Use English for labels, permission prompts, errors and voice feedback. Preserve user content, server identifiers and provider names.

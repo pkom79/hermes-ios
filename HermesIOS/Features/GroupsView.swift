@@ -25,7 +25,7 @@ private final class GroupModel {
         do {
             let capabilities = try await call("groups.capabilities")
             supported = capabilities["driver"].bool && capabilities["methods"].array.contains("groups.send")
-            guard supported else { error = "Ce serveur n’expose pas encore les groupes natifs. Mettez Hermes à jour et relancez hermes serve."; return }
+            guard supported else { error = "This server does not yet expose native groups. Update Hermes and restart hermes serve."; return }
             try await refreshRooms()
         } catch { self.error = error.localizedDescription }
     }
@@ -81,7 +81,7 @@ private final class GroupModel {
             _ = try await call("groups.send", pending)
             data.pending.removeValue(forKey: room); data.drafts[room] = ""
             await refresh(room)
-        } catch { self.error = "Envoi en attente. Réessayer utilise le même identifiant et ne crée pas de doublon. \(error.localizedDescription)" }
+        } catch { self.error = "Sending on hold. Try again uses the same ID and does not create duplicates. \(error.localizedDescription)" }
         await save()
     }
     func stop(_ room: String) async {
@@ -104,7 +104,7 @@ private final class GroupModel {
     func save() async {
         guard app.connections.contains(where: { $0.id == connectionID }) else { return }
         do { try await cache.save(data, key: connectionID.uuidString + "-groups") }
-        catch { self.error = "Le cache du groupe n’a pas pu être enregistré." }
+        catch { self.error = "The group cache could not be saved." }
     }
 }
 
@@ -116,7 +116,7 @@ struct GroupsView: View {
     @State private var booting = true
     var body: some View {
         List {
-            AppIntro("Plusieurs regards, une seule conversation. Hermes orchestre les agents sur votre serveur.")
+            AppIntro("Several looks, one conversation. Hermes orchestrates the agents on your server.")
             if booting && (model?.data.rooms.isEmpty ?? true) { SkeletonRows(count: 3) }
             if let model {
                 ForEach(model.data.rooms, id: \.["room_id"].string) { room in
@@ -131,13 +131,13 @@ struct GroupsView: View {
                     }
                 }
                 if model.data.rooms.isEmpty && !booting {
-                    ContentUnavailableView("Croiser les idées", systemImage: "person.2", description: Text("Invitez de deux à six agents de ce serveur dans un groupe."))
+                    ContentUnavailableView("Cross-Ideas", systemImage: "person.2", description: Text("Invite from two to six agents from this server into a group."))
                 }
                 if let error = model.error { Text(error).font(.caption).foregroundStyle(AppTheme.accent) }
             }
-        }.modernList().navigationTitle("Groupes").navigationBarTitleDisplayMode(.inline)
+        }.modernList().navigationTitle("Groups").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                AppToolbarItem(placement: .primaryAction) { Button("Nouveau groupe", systemImage: "plus") { creating = true }.disabled(model?.supported != true) }
+                AppToolbarItem(placement: .primaryAction) { Button("New group", systemImage: "plus") { creating = true }.disabled(model?.supported != true) }
             }
             .task { if model == nil { let m = GroupModel(app: app, connectionID: connectionID); model = m; await m.boot() }; booting = false }
             .sheet(isPresented: $creating) { if let model { GroupEditor(model: model) } }
@@ -155,8 +155,8 @@ private struct GroupEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Nom du groupe", text: $name)
-                Section("De 2 à 6 agents") {
+                TextField("Name of group", text: $name)
+                Section("2 to 6 officers") {
                     ForEach(model.app.profiles) { agent in
                         Toggle(agent.title, isOn: Binding(get: { members.contains(agent.name) }, set: { enabled in
                             if enabled { members.insert(agent.name) } else { members.remove(agent.name) }
@@ -164,11 +164,11 @@ private struct GroupEditor: View {
                     }
                 }
                 if let error { Text(error).foregroundStyle(AppTheme.accent) }
-            }.modernList().navigationTitle("Nouveau groupe").navigationBarTitleDisplayMode(.inline)
+            }.modernList().navigationTitle("New group").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    AppToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                    AppToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     AppToolbarItem(placement: .confirmationAction) {
-                        Button("Créer") {
+                        Button("Create") {
                             busy = true
                             Task {
                                 do { try await model.create(name: name, members: model.app.profiles.filter { members.contains($0.name) }, id: roomID); dismiss() }
@@ -208,17 +208,17 @@ private struct GroupChatView: View {
                 }
                 ForEach(Array((model.states[id]?["driver_status"]["pending_actions"].array ?? []).enumerated()), id: \.offset) { _, action in
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(action["member_id"].string.isEmpty ? "Une action attend votre réponse" : action["member_id"].string).font(.subheadline.weight(.medium))
+                        Text(action["member_id"].string.isEmpty ? "An action awaits your answer" : action["member_id"].string).font(.subheadline.weight(.medium))
                         if action["kind"].string == "approval" {
                             Text(action["approval"]["description"].string.isEmpty ? action["approval"]["command"].string : action["approval"]["description"].string).font(.subheadline).textSelection(.enabled)
                             HStack {
-                                Button("Refuser") { approve(action, choice: "deny") }.buttonStyle(AppBorderedButtonStyle())
+                                Button("Deny") { approve(action, choice: "deny") }.buttonStyle(AppBorderedButtonStyle())
                                 Spacer()
-                                Button("Autoriser une fois") { approve(action, choice: "once") }.buttonStyle(AppProminentButtonStyle())
+                                Button("Allow once") { approve(action, choice: "once") }.buttonStyle(AppProminentButtonStyle())
                             }
                         } else if action["kind"].string == "retry" {
-                            Button("Réessayer cette tâche") { retry = action }
-                        } else { Text("Cette demande nécessite une autre interface Hermes.").font(.caption).foregroundStyle(.secondary) }
+                            Button("Retry this task") { retry = action }
+                        } else { Text("This request requires another Hermes interface.").font(.caption).foregroundStyle(.secondary) }
                     }.hermesCard().disabled(model.busy)
                 }
                 if let error = model.error { Text(error).font(.caption).foregroundStyle(AppTheme.accent) }
@@ -227,26 +227,26 @@ private struct GroupChatView: View {
             .navigationTitle(currentRoom["name"].string).navigationBarTitleDisplayMode(.inline)
             .toolbar { AppToolbarItem(placement: .primaryAction) {
                 AppMenu {
-                    AppMenuButton("Arrêter les agents", systemImage: "stop.circle") { Task { await model.stop(id) } }
-                    AppMenuButton("Renommer", systemImage: "pencil") { title = currentRoom["name"].string; renaming = true }
-                    AppMenuButton("Dissoudre le groupe", systemImage: "trash", role: .destructive) { disbanding = true }
+                    AppMenuButton("Stop agents", systemImage: "stop.circle") { Task { await model.stop(id) } }
+                    AppMenuButton("Rename", systemImage: "pencil") { title = currentRoom["name"].string; renaming = true }
+                    AppMenuButton("Dissolve the group", systemImage: "trash", role: .destructive) { disbanding = true }
                 } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }.disabled(model.busy)
             } }
-            .appAlert("Renommer le groupe", isPresented: $renaming) {
-                TextField("Nom", text: $title)
-                Button("Enregistrer") { Task { _ = await model.action("groups.rename", room: id, params: ["name": .string(title), "event_id": .string(UUID().uuidString)]) } }
-                Button("Annuler", role: .cancel) { }
+            .appAlert("Rename the group", isPresented: $renaming) {
+                TextField("Name", text: $title)
+                Button("Save") { Task { _ = await model.action("groups.rename", room: id, params: ["name": .string(title), "event_id": .string(UUID().uuidString)]) } }
+                Button("Cancel", role: .cancel) { }
             }
-            .appConfirm("Dissoudre ce groupe définitivement ?", isPresented: $disbanding) {
-                Button("Dissoudre", role: .destructive) { Task { if await model.action("groups.disband", room: id, params: ["cancel_id": .string(UUID().uuidString)]) { dismiss() } } }
-            } message: { Text("Hermes arrêtera les agents et fermera ce groupe pour tous ses membres.") }
-            .appConfirm("Réessayer cette tâche ?", isPresented: Binding(get: { retry != nil }, set: { if !$0 { retry = nil } })) {
-                Button("Réessayer") { guard let action = retry else { return }; retry = nil; Task { _ = await model.action("groups.retry", room: id, params: ["task_id": action["task_id"]]) } }
-            } message: { Text("Le résultat de l’exécution précédente est incertain. Une nouvelle tentative peut répéter ses actions.") }
+            .appConfirm("Dissolve this group permanently?", isPresented: $disbanding) {
+                Button("Dissolve", role: .destructive) { Task { if await model.action("groups.disband", room: id, params: ["cancel_id": .string(UUID().uuidString)]) { dismiss() } } }
+            } message: { Text("Hermes will stop the agents and close this group for all its members.") }
+            .appConfirm("Try this job again?", isPresented: Binding(get: { retry != nil }, set: { if !$0 { retry = nil } })) {
+                Button("Try again") { guard let action = retry else { return }; retry = nil; Task { _ = await model.action("groups.retry", room: id, params: ["task_id": action["task_id"]]) } }
+            } message: { Text("The result of the previous execution is uncertain. A new attempt can repeat its actions.") }
             .safeAreaInset(edge: .bottom) {
                 HStack {
-                    TextField("Une idée à partager…", text: Binding(get: { model.data.drafts[id] ?? "" }, set: { model.data.drafts[id] = $0 }), axis: .vertical).lineLimit(1...5)
-                    Button(model.data.pending[id] == nil ? "Envoyer" : "Réessayer") {
+                    TextField("An idea to share…", text: Binding(get: { model.data.drafts[id] ?? "" }, set: { model.data.drafts[id] = $0 }), axis: .vertical).lineLimit(1...5)
+                    Button(model.data.pending[id] == nil ? "Send" : "Try again") {
                         Task { await model.send(id, text: model.data.drafts[id] ?? "") }
                     }.disabled(model.busy || ((model.data.drafts[id] ?? "").isEmpty && model.data.pending[id] == nil))
                 }.padding(.horizontal, 16).padding(.vertical, 8)

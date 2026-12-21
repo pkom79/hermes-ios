@@ -37,81 +37,81 @@ struct RoutineDetailView: View {
     var body: some View {
         Form {
             Section {
-                Label(jobMissing ? "Routine non enregistrée" : (completed ? "Terminée" : (paused ? "En pause" : "Active sur Hermès")), systemImage: jobMissing ? "tray" : (completed ? "checkmark.circle" : (paused ? "pause.circle" : "clock")))
+                Label(jobMissing ? "Routine not saved" : (completed ? "Completed" : (paused ? "Paused" : "Active on Hermes")), systemImage: jobMissing ? "tray" : (completed ? "checkmark.circle" : (paused ? "pause.circle" : "clock")))
                     .foregroundStyle(jobMissing || paused ? Color.secondary : AppTheme.accent)
                 if !jobMissing, !paused, let next = RoutineSchedule.nextRun(from: job) {
-                    LabeledContent("Prochaine exécution") {
+                    LabeledContent("Next run") {
                         Text(next, format: .dateTime.day().month().hour().minute()).multilineTextAlignment(.trailing)
                     }
-                    Text("À l’heure de cet iPhone.").font(.caption).foregroundStyle(.secondary)
+                    Text("At the time of this iPhone.").font(.caption).foregroundStyle(.secondary)
                 }
                 if !job["last_error"].string.isEmpty {
                     Label(job["last_error"].string, systemImage: "exclamationmark.circle")
                         .font(.caption).foregroundStyle(AppTheme.accent)
                 }
             }
-            Section("La routine") {
-                TextField("Nom", text: $name)
+            Section("Routine") {
+                TextField("Name", text: $name)
                 TextField("Instruction", text: $prompt, axis: .vertical).lineLimit(4...10)
             }.disabled(!canMutate)
             RoutineScheduleFields(schedule: $schedule).disabled(!canMutate)
             ToolFeedback(tools: tools)
             if let status { Text(status).font(.subheadline).foregroundStyle(AppTheme.accent) }
             Section {
-                Button(paused ? "Reprendre la routine" : "Mettre en pause", systemImage: paused ? "play.circle" : "pause.circle") {
+                Button(paused ? "Resume routine" : "Breaking", systemImage: paused ? "play.circle" : "pause.circle") {
                     Task { await tools.perform {
                         guard !jobMissing else { return }
                         job = try await tools.request(path + (paused ? "/resume" : "/pause"), method: "POST", body: [:])
-                        status = paused ? "Routine mise en pause" : "Routine réactivée"
+                        status = paused ? "Routine paused" : "Routine resumed"
                         await tools.app.loadRoutines()
                     } }
                 }.disabled(!canMutate || completed)
                 if verifyingTrigger || jobMissing {
-                    Button("Actualiser le résultat", systemImage: "arrow.clockwise") { Task { await load() } }
+                    Button("Update the result", systemImage: "arrow.clockwise") { Task { await load() } }
                         .disabled(tools.busy)
                 } else {
-                    Button("Lancer maintenant", systemImage: "play") { triggering = true }
+                    Button("Launch Now", systemImage: "play") { triggering = true }
                         .disabled(!canMutate).accessibilityIdentifier("routine.trigger")
                 }
             }
-            Section("Dernières exécutions") {
-                if runs.isEmpty { Text("Aucune exécution disponible.").foregroundStyle(.secondary) }
+            Section("Recent runs") {
+                if runs.isEmpty { Text("No runs yet").foregroundStyle(.secondary) }
                 ForEach(Array(runs.enumerated()), id: \.offset) { _, run in runRow(run) }
             }
             Section {
-                Button("Supprimer la routine", role: .destructive) { deleting = true }.disabled(!canMutate)
+                Button("Delete Routine", role: .destructive) { deleting = true }.disabled(!canMutate)
             }
         }
         .modernList().navigationTitle(name.isEmpty ? routine.name : name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             AppToolbarItem(placement: .confirmationAction) {
-                Button("Enregistrer") { Task { await save() } }
+                Button("Save") { Task { await save() } }
                     .disabled(!canMutate || !valid || !hasChanges)
             }
         }
         .task { await load() }.refreshable { await load() }
-        .appConfirm("Supprimer cette routine sur Hermès ?", isPresented: $deleting) {
-            Button("Supprimer", role: .destructive) { Task { await tools.perform {
+        .appConfirm("Delete this routine on Hermes?", isPresented: $deleting) {
+            Button("Delete", role: .destructive) { Task { await tools.perform {
                 guard !jobMissing else { return }
                 _ = try await tools.request(path, method: "DELETE"); await tools.app.loadRoutines(); dismiss()
             } } }
         }
-        .appConfirm("Exécuter la version enregistrée de cette routine ?", isPresented: $triggering) {
-            Button("Exécuter") { Task { await trigger() } }
+        .appConfirm("Run the saved version of this routine?", isPresented: $triggering) {
+            Button("Run") { Task { await trigger() } }
         } message: {
-            if paused { Text("Hermès réactive aussi la routine mise en pause lors d’un lancement manuel.") }
-            else if hasChanges { Text("Les modifications non enregistrées ne seront pas utilisées.") }
+            if paused { Text("Hermes also reactivates the routine paused during a manual launch.") }
+            else if hasChanges { Text("Unrecorded changes will not be used.") }
         }
     }
 
     @ViewBuilder private func runRow(_ run: JSONValue) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(run["title"].string.isEmpty ? "Exécution" : run["title"].string)
+                Text(run["title"].string.isEmpty ? "Execution" : run["title"].string)
                     .font(.subheadline.weight(.medium)).lineLimit(1)
                 Spacer()
                 if run["is_active"].bool {
-                    Text("En cours").font(.caption).foregroundStyle(AppTheme.accent)
+                    Text("In progress").font(.caption).foregroundStyle(AppTheme.accent)
                 }
             }
             if run["started_at"].double > 0 {
@@ -121,7 +121,7 @@ struct RoutineDetailView: View {
             if !run["preview"].string.isEmpty { Text(run["preview"].string).font(.subheadline).foregroundStyle(.secondary).lineLimit(3) }
             if !run["error"].string.isEmpty { Text(run["error"].string).font(.caption).foregroundStyle(AppTheme.accent) }
             if let conversation = RoutineSchedule.runConversation(run, profile: tools.profile) {
-                Button("Voir le résultat", systemImage: "arrow.up.right") {
+                Button("See result", systemImage: "arrow.up.right") {
                     Task {
                         guard !openingResult, !tools.app.sending, !tools.app.voiceActive,
                               tools.app.activeConnection?.id == tools.connectionID else { return }
@@ -149,7 +149,7 @@ struct RoutineDetailView: View {
             if schedule != originalSchedule { updates["schedule"] = .string(schedule.trimmingCharacters(in: .whitespacesAndNewlines)) }
             job = try await tools.request(path, method: "PUT", body: ["updates": .object(updates)])
             name = cleanedName; originalName = name; originalPrompt = prompt; originalSchedule = schedule
-            status = "Modifications enregistrées"
+            status = "Changes saved"
             await tools.app.loadRoutines()
         }
     }
@@ -157,17 +157,17 @@ struct RoutineDetailView: View {
     private func trigger() async {
         guard !jobMissing else { return }
         await tools.perform {
-            status = "Hermès exécute la routine. Vous pouvez revenir au chat."
+            status = "Hermes is doing the routine, so you can go back to the chat."
             do {
                 job = try await tools.request(path + "/trigger", method: "POST", body: [:])
-                status = "Exécution terminée. Retrouvez son résultat ci-dessous."
+                status = "Execution completed. Find its result below."
                 await loadRuns()
                 await tools.app.loadRoutines()
             } catch let error as URLError where [.timedOut, .networkConnectionLost, .notConnectedToInternet].contains(error.code) {
                 // The native endpoint waits for the whole run. A transport timeout
                 // is not evidence that the server stopped, so never submit it again.
                 verifyingTrigger = true
-                status = "La connexion a été interrompue. La routine peut continuer sur Hermès. Actualisez son résultat avant de la relancer."
+                status = "The connection has been interrupted. The routine can continue on Hermes. Refresh its result before restarting it."
                 await load()
             }
         }
@@ -179,7 +179,7 @@ struct RoutineDetailView: View {
             if jobMissing { status = nil }
             jobMissing = false
             if verifyingTrigger, row["last_run_at"] != job["last_run_at"], !row["last_run_at"].isNull {
-                verifyingTrigger = false; status = "Le résultat de l’exécution est disponible."
+                verifyingTrigger = false; status = "The result of the execution is available."
             }
             job = row
             if !loaded {
@@ -197,7 +197,7 @@ struct RoutineDetailView: View {
             // produces the same response. Keep the history without inferring success.
             jobMissing = true
             tools.error = nil
-            status = "Cette routine n’est plus enregistrée. Ses exécutions restent accessibles."
+            status = "This routine is no longer recorded. His executions remain accessible."
             await loadRuns()
         } catch { tools.error = error.localizedDescription }
     }

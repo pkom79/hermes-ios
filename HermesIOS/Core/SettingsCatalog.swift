@@ -97,72 +97,72 @@ enum SettingsCatalog {
     // MARK: Pages
 
     static let sections: [SettingsSection] = [
-        SettingsSection(id: "model", title: "Modèle", symbol: "cpu", summary: "Principal, secours, auxiliaires", pages: [
-            SettingsPage(id: "model.main", title: "Modèle principal", symbol: "shippingbox", summary: "Fournisseur, raisonnement, vitesse",
+        SettingsSection(id: "model", title: "Model", symbol: "cpu", summary: "Primary, fallback, auxiliary", pages: [
+            SettingsPage(id: "model.main", title: "Main model", symbol: "shippingbox", summary: "Provider, reasoning, speed",
                          fields: ["model", "model_context_length", "agent.reasoning_effort", "agent.service_tier", "agent.fast_auto_seconds"], prefixes: ["model."]),
-            SettingsPage(id: "model.fallbacks", title: "Modèles de secours", symbol: "arrow.triangle.branch", summary: "Si le modèle principal échoue",
+            SettingsPage(id: "model.fallbacks", title: "Fallback models", symbol: "arrow.triangle.branch", summary: "If the main model fails",
                          fields: ["fallback_providers"], prefixes: ["fallback."]),
-            SettingsPage(id: "model.auxiliary", title: "Modèles auxiliaires", symbol: "cpu", summary: "Vision, compression, voix…",
+            SettingsPage(id: "model.auxiliary", title: "Auxiliary models", symbol: "cpu", summary: "Vision, compression, voice…",
                          fields: [], prefixes: ["auxiliary."]),
-            SettingsPage(id: "model.moa", title: "Mixture of Agents", symbol: "person.3", summary: "Préréglages multi-modèles",
+            SettingsPage(id: "model.moa", title: "Mixture of Agents", symbol: "person.3", summary: "Multi-model presets",
                          fields: [], prefixes: ["moa."])
         ]),
-        SettingsSection(id: "chat", title: "Conversation", symbol: "bubble.left.and.bubble.right", summary: "Personnalité, fuseau, images", pages: [
-            SettingsPage(id: "chat.behavior", title: "Comportement", symbol: "bubble.left", summary: "Personnalité, fuseau horaire, raisonnement",
+        SettingsSection(id: "chat", title: "Conversation", symbol: "bubble.left.and.bubble.right", summary: "Personality, time zone, images", pages: [
+            SettingsPage(id: "chat.behavior", title: "Behavior", symbol: "bubble.left", summary: "Personality, time zone, reasoning",
                          fields: ["display.personality", "timezone", "display.show_reasoning"], prefixes: []),
-            SettingsPage(id: "chat.attachments", title: "Pièces jointes", symbol: "photo", summary: "Images envoyées au modèle",
+            SettingsPage(id: "chat.attachments", title: "Attachments", symbol: "photo", summary: "Images sent to the model",
                          fields: ["agent.image_input_mode"], prefixes: ["attachments."])
         ]),
-        SettingsSection(id: "workspace", title: "Espace de travail", symbol: "folder", summary: "Projets, shell, fichiers", pages: [
-            SettingsPage(id: "workspace.projects", title: "Projets et découverte", symbol: "folder", summary: "Dossier de travail, dépôts",
+        SettingsSection(id: "workspace", title: "Workspace", symbol: "folder", summary: "Projects, shell, files", pages: [
+            SettingsPage(id: "workspace.projects", title: "Projects and discovery", symbol: "folder", summary: "Workspace and repositories",
                          fields: ["terminal.cwd"], prefixes: ["desktop.repo_scan_"]),
-            SettingsPage(id: "workspace.shell", title: "Environnement du shell", symbol: "terminal", summary: "Shell persistant, variables",
+            SettingsPage(id: "workspace.shell", title: "Shell environment", symbol: "terminal", summary: "Persistent shell, variables",
                          fields: ["terminal.persistent_shell", "terminal.env_passthrough"], prefixes: []),
-            SettingsPage(id: "workspace.files", title: "Fichiers et exécution", symbol: "doc.text", summary: "Lecture de fichiers, exécution du code",
+            SettingsPage(id: "workspace.files", title: "Files and execution", symbol: "doc.text", summary: "File reading, code execution",
                          fields: ["code_execution.mode", "file_read_max_chars", "context_file_max_chars", "context_file_read_timeout"], prefixes: ["code_execution."])
         ]),
-        SettingsSection(id: "safety", title: "Sécurité", symbol: "lock.shield", summary: "Approbations, confidentialité", pages: [
-            SettingsPage(id: "safety.approvals", title: "Approbations", symbol: "hand.raised", summary: "Quand demander votre accord",
+        SettingsSection(id: "safety", title: "Security", symbol: "lock.shield", summary: "Approvals and privacy", pages: [
+            SettingsPage(id: "safety.approvals", title: "Approvals", symbol: "hand.raised", summary: "When to ask for your consent",
                          fields: ["command_allowlist"], prefixes: ["approvals."]),
-            SettingsPage(id: "safety.privacy", title: "Confidentialité et réseau", symbol: "lock", summary: "Secrets, adresses privées, proxy",
+            SettingsPage(id: "safety.privacy", title: "Privacy and network", symbol: "lock", summary: "Secrets, private addresses, proxy",
                          fields: [], prefixes: ["security.", "privacy.", "proxy.", "auth."]),
-            SettingsPage(id: "safety.checkpoints", title: "Points de restauration", symbol: "archivebox", summary: "Instantanés avant modification",
+            SettingsPage(id: "safety.checkpoints", title: "Restoration points", symbol: "archivebox", summary: "Snapshot before editing",
                          fields: [], prefixes: ["checkpoints."])
         ]),
-        SettingsSection(id: "browser", title: "Navigateur", symbol: "globe", summary: "Profil, adresses privées", pages: [
-            SettingsPage(id: "browser.profile", title: "Profil du navigateur", symbol: "person.crop.circle", summary: "Vos vraies connexions",
+        SettingsSection(id: "browser", title: "Browser", symbol: "globe", summary: "Profile, private addresses", pages: [
+            SettingsPage(id: "browser.profile", title: "Browser Profile", symbol: "person.crop.circle", summary: "Your real connections",
                          fields: ["browser.use_real_profile"], prefixes: ["browser.real_profile_"]),
-            SettingsPage(id: "browser.network", title: "URL locales et privées", symbol: "network", summary: "Accès au réseau local",
+            SettingsPage(id: "browser.network", title: "Local and private URLs", symbol: "network", summary: "Access to the local network",
                          fields: ["browser.allow_private_urls", "browser.auto_local_for_private_urls"], prefixes: []),
-            SettingsPage(id: "browser.engine", title: "Moteur et délais", symbol: "gearshape", summary: "Backend, délais, extensions",
+            SettingsPage(id: "browser.engine", title: "Engine and time", symbol: "gearshape", summary: "Backend, timeouts, extensions",
                          fields: [], prefixes: ["browser."])
         ]),
-        SettingsSection(id: "memory", title: "Mémoire", symbol: "brain", summary: "Mémoire persistante, contexte", pages: [
-            SettingsPage(id: "memory.persistent", title: "Mémoire persistante", symbol: "brain", summary: "Ce qu’il retient d’une session à l’autre",
+        SettingsSection(id: "memory", title: "Memory", symbol: "brain", summary: "Persistent memory, context", pages: [
+            SettingsPage(id: "memory.persistent", title: "Persistent memory", symbol: "brain", summary: "What he selects from one session to the next",
                          fields: [], prefixes: ["memory."]),
-            SettingsPage(id: "memory.context", title: "Contexte et compression", symbol: "doc.text.magnifyingglass", summary: "Longues conversations",
+            SettingsPage(id: "memory.context", title: "Context and compression", symbol: "doc.text.magnifyingglass", summary: "Long conversations",
                          fields: [], prefixes: ["context.", "compression.", "auxiliary.compression."])
         ]),
-        SettingsSection(id: "voice", title: "Voix", symbol: "waveform", summary: "Conversation, transcription, synthèse", pages: [
-            SettingsPage(id: "voice.conversation", title: "Conversation vocale", symbol: "mic", summary: "Mode, écoute, interruption",
+        SettingsSection(id: "voice", title: "Voice", symbol: "waveform", summary: "Conversation, transcription, synthesis", pages: [
+            SettingsPage(id: "voice.conversation", title: "Voice conversation", symbol: "mic", summary: "Mode, listen, interrupt",
                          fields: ["voice.voice_chat_mode", "voice.max_recording_seconds", "voice.client_direct"], prefixes: ["voice.gpt_live.", "voice."]),
-            SettingsPage(id: "voice.transcription", title: "Reconnaissance vocale", symbol: "text.bubble", summary: "Transcrire votre voix",
+            SettingsPage(id: "voice.transcription", title: "Voice recognition", symbol: "text.bubble", summary: "Transcrive your voice",
                          fields: [], prefixes: ["stt."]),
-            SettingsPage(id: "voice.speech", title: "Synthèse vocale", symbol: "speaker.wave.2", summary: "La voix de l’agent",
+            SettingsPage(id: "voice.speech", title: "Voice synthesis", symbol: "speaker.wave.2", summary: "Agent's voice",
                          fields: ["voice.auto_tts"], prefixes: ["tts."])
         ]),
-        SettingsSection(id: "advanced", title: "Avancé", symbol: "wrench.and.screwdriver", summary: "Exécution, outils, terminal", pages: [
-            SettingsPage(id: "advanced.runtime", title: "Limites de l’agent", symbol: "cpu", summary: "Étapes, nouveaux essais, délais",
+        SettingsSection(id: "advanced", title: "Advanced", symbol: "wrench.and.screwdriver", summary: "Execution, tools, terminal", pages: [
+            SettingsPage(id: "advanced.runtime", title: "Agent limit", symbol: "cpu", summary: "Steps, retries, timeouts",
                          fields: ["agent.max_turns", "agent.api_max_retries"], prefixes: ["agent."]),
-            SettingsPage(id: "advanced.tools", title: "Accès aux outils", symbol: "wrench", summary: "Ensembles d’outils activés",
+            SettingsPage(id: "advanced.tools", title: "Access to tools", symbol: "wrench", summary: "Enabled toolsets",
                          fields: ["toolsets", "agent.tool_use_enforcement", "agent.disabled_toolsets"], prefixes: ["tools."]),
-            SettingsPage(id: "advanced.terminal", title: "Backend du terminal", symbol: "terminal", summary: "Local, Docker, SSH…",
+            SettingsPage(id: "advanced.terminal", title: "Terminal backend", symbol: "terminal", summary: "Local, Docker, SSH…",
                          fields: [], prefixes: ["terminal."]),
-            SettingsPage(id: "advanced.delegation", title: "Sous-agents", symbol: "person.2", summary: "Délégation et parallélisme",
+            SettingsPage(id: "advanced.delegation", title: "Sous-agents", symbol: "person.2", summary: "Delegation and parallelism",
                          fields: [], prefixes: ["delegation."]),
-            SettingsPage(id: "advanced.output", title: "Limites de sortie", symbol: "text.alignleft", summary: "Taille des sorties d’outils",
+            SettingsPage(id: "advanced.output", title: "Output limits", symbol: "text.alignleft", summary: "Tool output size",
                          fields: [], prefixes: ["tool_output."]),
-            SettingsPage(id: "advanced.updates", title: "Mises à jour", symbol: "arrow.down.circle", summary: "Mises à jour de Hermes",
+            SettingsPage(id: "advanced.updates", title: "Updates", symbol: "arrow.down.circle", summary: "Updates to Hermes",
                          fields: [], prefixes: ["updates."])
         ])
     ]
@@ -205,19 +205,19 @@ enum SettingsCatalog {
     }
 
     private static let groupTitles: [String: String] = [
-        "general": "Général", "display": "Affichage", "discord": "Discord", "gateway": "Passerelle", "dashboard": "Tableau de bord web",
-        "cron": "Routines", "kanban": "Kanban", "secrets": "Coffres de secrets", "desktop": "Application de bureau",
-        "wake_word": "Mot d’activation", "skills": "Compétences", "sessions": "Sessions", "monitoring": "Surveillance",
-        "tool_loop_guardrails": "Garde-fous des outils", "lsp": "Serveurs de langage (LSP)", "web": "Recherche web",
-        "curator": "Curateur", "computer_use": "Contrôle de l’ordinateur", "bedrock": "AWS Bedrock", "slack": "Slack",
-        "plugins": "Extensions", "vault": "Coffre", "telegram": "Telegram", "streaming": "Diffusion en continu",
-        "local_runtime": "Exécution locale", "bot_desktop": "Bot de bureau", "x_search": "Recherche X",
-        "model_catalog": "Catalogue de modèles", "mattermost": "Mattermost", "loops": "Boucles", "openrouter": "OpenRouter",
-        "nous": "Nous Portal", "matrix": "Matrix", "logging": "Journaux", "human_delay": "Délai de frappe simulé",
-        "database": "Base de données", "vision": "Vision", "vertex": "Vertex AI", "onboarding": "Prise en main",
-        "mcp": "MCP", "bot_mode": "Mode bot", "whatsapp": "WhatsApp", "telemetry": "Télémétrie", "honcho": "Honcho",
-        "goals": "Objectifs", "network": "Réseau", "session": "Session", "runtime": "Exécution", "doctor": "Diagnostic",
-        "models_dev": "models.dev", "prompt_caching": "Cache des prompts", "connections": "Connexions", "providers": "Fournisseurs"
+        "general": "General", "display": "Display", "discord": "Discord", "gateway": "Gateway", "dashboard": "Web dashboard",
+        "cron": "Routines", "kanban": "Kanban", "secrets": "Secrets", "desktop": "Desktop app",
+        "wake_word": "Wake word", "skills": "Skills", "sessions": "Sessions", "monitoring": "Monitoring",
+        "tool_loop_guardrails": "Tool safeguards", "lsp": "Language Servers (LSP)", "web": "Web search",
+        "curator": "Curator", "computer_use": "Computer control", "bedrock": "AWS Bedrock", "slack": "Slack",
+        "plugins": "Extensions", "vault": "Vault", "telegram": "Telegram", "streaming": "Streaming",
+        "local_runtime": "Local execution", "bot_desktop": "Desktop bot", "x_search": "Search X",
+        "model_catalog": "Model catalogue", "mattermost": "Mattermost", "loops": "Loops", "openrouter": "OpenRouter",
+        "nous": "Nous Portal", "matrix": "Matrix", "logging": "Logs", "human_delay": "Simulated typing delay",
+        "database": "Database", "vision": "Vision", "vertex": "Vertex AI", "onboarding": "Onboarding",
+        "mcp": "MCP", "bot_mode": "Bot mode", "whatsapp": "WhatsApp", "telemetry": "Telemetry", "honcho": "Honcho",
+        "goals": "Goals", "network": "Network", "session": "Session", "runtime": "Execution", "doctor": "Diagnostics",
+        "models_dev": "models.dev", "prompt_caching": "Prompt caching", "connections": "Connections", "providers": "Providers"
     ]
 
     // MARK: Field kinds
@@ -275,8 +275,8 @@ enum SettingsCatalog {
         if trimmed.isEmpty { return .null }
         if let number = number(trimmed) { return .number(number) }
         switch trimmed.lowercased() {
-        case "true", "oui": return .bool(true)
-        case "false", "non": return .bool(false)
+        case "true", "yes", "oui": return .bool(true)
+        case "false", "no", "non": return .bool(false)
         default: return .string(text)
         }
     }
@@ -351,7 +351,7 @@ enum SettingsCatalog {
     // MARK: Search
 
     static func normalized(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "fr_FR"))
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
     }
 
     /// Every word of the query must appear in the key, its label or its description.
@@ -364,7 +364,7 @@ enum SettingsCatalog {
     static func location(of key: String) -> String {
         if let id = pageID(for: key), let page = page(id: id), let section = section(of: id) { return "\(section.title) › \(page.title)" }
         let group = key.contains(".") ? String(key.split(separator: ".")[0]) : "general"
-        return "Autres réglages › \(groupTitle(group))"
+        return "Other settings › \(groupTitle(group))"
     }
 
     // MARK: Copy
@@ -377,7 +377,7 @@ enum SettingsCatalog {
         return words.prefix(1).uppercased() + words.dropFirst()
     }
 
-    /// French copy first, then the server description unless it only restates the key.
+    /// English copy first, then the server description unless it only restates the key.
     static func description(_ key: String, schema: JSONValue) -> String? {
         if let text = descriptions[key] { return text }
         let server = schema["description"].string.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -391,10 +391,10 @@ enum SettingsCatalog {
         if key.hasSuffix("reasoning_effort"), let label = reasoningLabels[option] { return label }
         if option.isEmpty {
             switch key {
-            case "display.personality": return "Aucune"
-            case "memory.provider": return "Mémoire intégrée uniquement"
-            case "timezone": return "Fuseau du système"
-            default: return "Aucun"
+            case "display.personality": return "None"
+            case "memory.provider": return "Integrated memory only"
+            case "timezone": return "System time zone"
+            default: return "None"
             }
         }
         return option
@@ -402,37 +402,37 @@ enum SettingsCatalog {
 
     static let reasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
     static let reasoningLabels: [String: String] = [
-        "": "Hériter", "none": "Désactivé", "minimal": "Minimal", "low": "Faible", "medium": "Moyen",
-        "high": "Élevé", "xhigh": "Très élevé", "max": "Max", "ultra": "Ultra"
+        "": "Inherit", "none": "Off", "minimal": "Minimal", "low": "Low", "medium": "Medium",
+        "high": "High", "xhigh": "Very high", "max": "Max", "ultra": "Ultra"
     ]
 
     static let providerNames: [String: String] = [
         "local": "Local (faster-whisper)", "groq": "Groq", "openai": "OpenAI", "mistral": "Mistral", "xai": "xAI (Grok)",
         "elevenlabs": "ElevenLabs", "deepinfra": "DeepInfra", "edge": "Edge (Microsoft)", "neutts": "NeuTTS",
-        "minimax": "MiniMax", "gemini": "Gemini", "gemini-voix": "Gemini 3.8 · voix personnalisée", "kittentts": "KittenTTS", "piper": "Piper"
+        "minimax": "MiniMax", "gemini": "Gemini", "gemini-voix": "Gemini 3.8 · Custom voice", "kittentts": "KittenTTS", "piper": "Piper"
     ]
 
     static let optionLabels: [String: [String: String]] = [
-        "agent.reasoning_effort": ["": "Par défaut (Moyen)"],
-        "delegation.reasoning_effort": ["": "Hériter de l’agent"],
-        "approvals.mode": ["smart": "Évaluation intelligente", "manual": "Me demander", "off": "Sans demande d’accord"],
-        "approvals.cron_mode": ["deny": "Refuser", "approve": "Autoriser"],
-        "approvals.single_query_mode": ["deny": "Refuser", "approve": "Autoriser"],
-        "approvals.unattended_mode": ["deny": "Refuser", "approve": "Autoriser"],
-        "voice.voice_chat_mode": ["chained": "Enchaîné", "gpt-live": "GPT-Live"],
-        "agent.image_input_mode": ["auto": "Automatique", "native": "Image envoyée au modèle", "text": "Description textuelle"],
-        "code_execution.mode": ["project": "Limité au projet", "strict": "Strict"],
-        "context.engine": ["compressor": "Compression", "default": "Par défaut", "custom": "Personnalisé"],
-        "agent.service_tier": ["": "Par défaut", "normal": "Standard", "fast": "Rapide", "ultrafast": "Ultrafast",
-                               "auto": "Rapide au début de chaque tour", "cold": "Rapide au premier tour"],
+        "agent.reasoning_effort": ["": "Default (medium)"],
+        "delegation.reasoning_effort": ["": "Inherit from agent"],
+        "approvals.mode": ["smart": "Smart assessment", "manual": "Ask me", "off": "Never ask for approval"],
+        "approvals.cron_mode": ["deny": "Deny", "approve": "Allow"],
+        "approvals.single_query_mode": ["deny": "Deny", "approve": "Allow"],
+        "approvals.unattended_mode": ["deny": "Deny", "approve": "Allow"],
+        "voice.voice_chat_mode": ["chained": "Chained", "gpt-live": "GPT-Live"],
+        "agent.image_input_mode": ["auto": "Automatic", "native": "Image sent to the model", "text": "Text description"],
+        "code_execution.mode": ["project": "Project limited", "strict": "Strict"],
+        "context.engine": ["compressor": "Compression", "default": "Default", "custom": "Custom"],
+        "agent.service_tier": ["": "Default", "normal": "Standard", "fast": "Fast", "ultrafast": "Ultrafast",
+                               "auto": "Fast start for each turn", "cold": "Fast first turn"],
         "terminal.backend": ["local": "Local", "docker": "Docker", "ssh": "SSH", "modal": "Modal", "daytona": "Daytona",
                              "vercel_sandbox": "Vercel Sandbox", "singularity": "Singularity"],
         "stt.provider": providerNames, "tts.provider": providerNames,
-        "updates.non_interactive_local_changes": ["stash": "Conserver (stash)", "discard": "Abandonner"],
-        "voice.submit_mode": ["direct": "Envoyer directement", "draft": "Brouillon modifiable"],
-        "browser.dialog_policy": ["must_respond": "Répondre", "auto_dismiss": "Fermer", "auto_accept": "Accepter"],
-        "display.busy_input_mode": ["interrupt": "Interrompre", "queue": "Mettre en file", "steer": "Réorienter"],
-        "tts.neutts.device": ["cpu": "Processeur (CPU)", "cuda": "GPU NVIDIA (CUDA)", "mps": "GPU Apple (MPS)"]
+        "updates.non_interactive_local_changes": ["stash": "Keep (stash)", "discard": "Discard"],
+        "voice.submit_mode": ["direct": "Send Direct", "draft": "Editable draft"],
+        "browser.dialog_policy": ["must_respond": "Reply", "auto_dismiss": "Close", "auto_accept": "Accept"],
+        "display.busy_input_mode": ["interrupt": "Interrupt", "queue": "File", "steer": "Redirect"],
+        "tts.neutts.device": ["cpu": "Processor (CPU)", "cuda": "GPU NVIDIA (CUDA)", "mps": "GPU Apple (MPS)"]
     ]
 
     /// Select options the server schema declares as plain strings (desktop `ENUM_OPTIONS`).
@@ -488,141 +488,141 @@ enum SettingsCatalog {
 
     /// Generic names for the last path component (auxiliary task blocks and the like).
     static let componentLabels: [String: String] = [
-        "provider": "Fournisseur", "model": "Modèle", "base_url": "URL du point de terminaison", "api_key": "Clé API",
-        "timeout": "Délai (s)", "extra_body": "Paramètres supplémentaires de requête", "reasoning_effort": "Raisonnement",
-        "download_timeout": "Délai de téléchargement (s)", "enabled": "Activé", "api_mode": "Mode API", "language": "Langue",
-        "voice": "Voix", "voice_id": "Voix", "model_id": "Modèle"
+        "provider": "Provider", "model": "Model", "base_url": "Endpoint URL", "api_key": "API key",
+        "timeout": "Time limit (s)", "extra_body": "Additional query settings", "reasoning_effort": "Reasoning",
+        "download_timeout": "Download time (s)", "enabled": "Enabled", "api_mode": "API mode", "language": "Language",
+        "voice": "Voice", "voice_id": "Voice", "model_id": "Model"
     ]
 
     static let labels: [String: String] = [
-        "model": "Modèle par défaut", "model_context_length": "Fenêtre de contexte du modèle principal (forçage)",
-        "fallback_providers": "Modèles de secours", "toolsets": "Ensembles d’outils activés", "timezone": "Fuseau horaire",
-        "display.personality": "Personnalité", "display.show_reasoning": "Blocs de raisonnement",
-        "desktop.repo_scan_enabled": "Découverte automatique de dépôts", "desktop.repo_scan_roots": "Racines de découverte de dépôts",
-        "desktop.repo_scan_exclude_paths": "Chemins de dépôt exclus",
-        "agent.max_turns": "Étapes max. de l’agent", "agent.image_input_mode": "Pièces jointes d’image", "agent.api_max_retries": "Nouveaux essais API",
-        "agent.service_tier": "Vitesse (niveau de service)", "agent.tool_use_enforcement": "Contrôle de l’utilisation des outils",
-        "agent.reasoning_effort": "Raisonnement", "agent.fast_auto_seconds": "Durée du mode rapide automatique (s)",
-        "agent.disabled_toolsets": "Ensembles d’outils désactivés",
-        "terminal.cwd": "Répertoire de travail", "terminal.backend": "Backend d’exécution", "terminal.timeout": "Délai d’expiration de la commande",
-        "terminal.persistent_shell": "Shell persistant", "terminal.env_passthrough": "Transmission de l’environnement",
-        "terminal.docker_image": "Image Docker", "terminal.singularity_image": "Image Singularity", "terminal.modal_image": "Image Modal",
-        "terminal.daytona_image": "Image Daytona",
-        "file_read_max_chars": "Limite de lecture de fichier",
-        "tool_output.max_bytes": "Limite de sortie du terminal", "tool_output.max_lines": "Limite de pagination de fichier",
-        "tool_output.max_line_length": "Limite de longueur de ligne", "code_execution.mode": "Mode d’exécution du code",
-        "approvals.mode": "Quand demander mon accord", "approvals.timeout": "Délai de réponse", "approvals.cron_mode": "Actions sensibles des routines",
-        "approvals.single_query_mode": "Actions sans conversation", "approvals.unattended_mode": "Actions automatisées",
-        "approvals.deny": "Règles interdites", "command_allowlist": "Règles toujours autorisées",
-        "approvals.smart_policy": "Consignes de l’évaluation intelligente", "approvals.denial_breaker_threshold": "Limite des refus consécutifs",
-        "approvals.destructive_slash_confirm": "Confirmer les commandes destructives", "approvals.mcp_reload_confirm": "Confirmer le rechargement MCP",
-        "security.redact_secrets": "Masquer les secrets", "security.allow_private_urls": "Autoriser les adresses web privées",
-        "browser.allow_private_urls": "Adresses web privées du navigateur", "browser.auto_local_for_private_urls": "Navigateur local pour les adresses web privées",
-        "browser.use_real_profile": "Utiliser mon vrai profil de navigateur",
-        "checkpoints.enabled": "Points de contrôle de fichiers", "checkpoints.max_snapshots": "Limite de points de contrôle",
-        "voice.max_recording_seconds": "Durée maximale d’enregistrement", "voice.auto_tts": "Lire les réponses à haute voix",
-        "voice.voice_chat_mode": "Mode de conversation vocale", "voice.gpt_live.voice": "Voix GPT-Live", "voice.gpt_live.instructions": "Personnalité GPT-Live",
-        "voice.gpt_live.model": "Modèle GPT-Live", "voice.client_direct": "Voix directe depuis l’appareil",
-        "voice.silence_duration": "Durée de silence avant envoi (s)", "voice.silence_threshold": "Seuil de silence",
-        "voice.barge_in": "Interrompre l’agent en parlant", "voice.barge_in_grace_seconds": "Délai avant interruption (s)",
-        "voice.barge_in_threshold_multiplier": "Sensibilité de l’interruption", "voice.stop_phrases": "Phrases d’arrêt",
-        "voice.record_key": "Raccourci d’enregistrement", "voice.submit_mode": "Envoi de la transcription",
-        "voice.beep_enabled": "Bip de début et de fin", "voice.beep_volume": "Volume du bip", "voice.thinking_sound": "Son de réflexion",
-        "stt.enabled": "Reconnaissance vocale", "stt.echo_transcripts": "Réémettre les transcriptions", "stt.provider": "Fournisseur de reconnaissance vocale",
-        "stt.streaming": "Transcription en direct", "stt.language": "Langue par défaut",
-        "stt.cloud_trim_silence": "Couper les silences avant envoi", "stt.cloud_trim_threshold_db": "Seuil de silence (dB)",
-        "stt.cloud_trim_keep_ms": "Marge conservée (ms)",
-        "stt.local.model": "Modèle de transcription local", "stt.local.language": "Langue de transcription",
-        "stt.openai.model": "Modèle STT OpenAI", "stt.openai.streaming_model": "Modèle de transcription en direct OpenAI",
-        "stt.openai.language": "Langue OpenAI", "stt.groq.model": "Modèle STT Groq", "stt.mistral.model": "Modèle STT Mistral",
-        "stt.xai.model": "Modèle STT xAI", "stt.deepinfra.model": "Modèle STT DeepInfra",
-        "stt.elevenlabs.model_id": "Modèle STT ElevenLabs", "stt.elevenlabs.language_code": "Langue ElevenLabs",
-        "stt.elevenlabs.tag_audio_events": "Étiqueter les événements audio", "stt.elevenlabs.diarize": "Diarisation des locuteurs",
-        "tts.provider": "Fournisseur de synthèse vocale", "tts.edge.voice": "Voix Edge", "tts.openai.model": "Modèle TTS OpenAI",
-        "tts.openai.voice": "Voix OpenAI", "tts.elevenlabs.voice_id": "Voix ElevenLabs", "tts.elevenlabs.model_id": "Modèle ElevenLabs",
-        "tts.xai.voice_id": "Voix xAI (Grok)", "tts.xai.language": "Langue xAI", "tts.xai.speed": "Vitesse de lecture xAI",
-        "tts.xai.auto_speech_tags": "Étiquettes vocales automatiques xAI", "tts.xai.optimize_streaming_latency": "Optimisation de la latence xAI",
-        "tts.xai.sample_rate": "Fréquence d’échantillonnage xAI", "tts.xai.bit_rate": "Débit binaire xAI",
-        "tts.minimax.model": "Modèle TTS MiniMax", "tts.minimax.voice_id": "Voix MiniMax", "tts.mistral.model": "Modèle TTS Mistral",
-        "tts.mistral.voice_id": "Voix Mistral", "tts.gemini.model": "Modèle TTS Gemini", "tts.gemini.voice": "Voix Gemini",
-        "tts.neutts.model": "Modèle NeuTTS", "tts.neutts.device": "Appareil NeuTTS", "tts.kittentts.model": "Modèle KittenTTS",
-        "tts.kittentts.voice": "Voix KittenTTS", "tts.piper.voice": "Voix Piper", "tts.deepinfra.model": "Modèle TTS DeepInfra",
-        "tts.deepinfra.voice": "Voix DeepInfra", "tts.keep_warm_seconds": "Garder le moteur prêt (s)",
-        "tts.streaming.min_len": "Longueur minimale d’un segment",
-        "memory.memory_enabled": "Mémoire persistante", "memory.user_profile_enabled": "Profil utilisateur", "memory.memory_char_limit": "Budget mémoire",
-        "memory.user_char_limit": "Budget profil", "memory.provider": "Fournisseur de mémoire", "memory.write_approval": "Approuver les écritures en mémoire",
-        "memory.nudge_interval": "Rappel de mémorisation (tours)",
-        "context.engine": "Moteur de contexte", "compression.enabled": "Auto-compression", "compression.threshold": "Seuil de compression",
-        "compression.codex_gpt55_autoraise": "Relèvement automatique de la compression Codex", "compression.target_ratio": "Objectif de compression",
-        "compression.protect_last_n": "Messages récents protégés", "auxiliary.compression.timeout": "Délai du modèle de compression (s)",
-        "delegation.model": "Modèle sous-agent", "delegation.provider": "Fournisseur sous-agent", "delegation.max_iterations": "Limite de tours sous-agent",
-        "delegation.max_concurrent_children": "Sous-agents parallèles", "delegation.child_timeout_seconds": "Délai sous-agent",
-        "delegation.reasoning_effort": "Intensité du raisonnement sous-agent",
-        "updates.non_interactive_local_changes": "Modifications locales à la mise à jour intégrée"
+        "model": "Default model", "model_context_length": "Main Model Context Window (Forcing)",
+        "fallback_providers": "Fallback models", "toolsets": "Enabled toolsets", "timezone": "Time zone",
+        "display.personality": "Personality", "display.show_reasoning": "Blocks of reasoning",
+        "desktop.repo_scan_enabled": "Discover repositories automatically", "desktop.repo_scan_roots": "Deposit discovery roots",
+        "desktop.repo_scan_exclude_paths": "Excluded repository paths",
+        "agent.max_turns": "Maximum agent steps", "agent.image_input_mode": "Image attachments", "agent.api_max_retries": "API retries",
+        "agent.service_tier": "Speed (service level)", "agent.tool_use_enforcement": "Control of the use of tools",
+        "agent.reasoning_effort": "Reasoning", "agent.fast_auto_seconds": "Automatic Quick Mode Duration (s)",
+        "agent.disabled_toolsets": "Disabled toolsets",
+        "terminal.cwd": "Work Directory", "terminal.backend": "Execution backend", "terminal.timeout": "Command timeout",
+        "terminal.persistent_shell": "Persistent Shell", "terminal.env_passthrough": "Transmission of environment",
+        "terminal.docker_image": "Image Docker", "terminal.singularity_image": "Image Singularity", "terminal.modal_image": "Modal Image",
+        "terminal.daytona_image": "Daytona image",
+        "file_read_max_chars": "File Play Limit",
+        "tool_output.max_bytes": "Terminal output limit", "tool_output.max_lines": "File pagination limit",
+        "tool_output.max_line_length": "Line length limit", "code_execution.mode": "Mode of code execution",
+        "approvals.mode": "When to ask for my consent", "approvals.timeout": "Response time", "approvals.cron_mode": "Sensitive routine actions",
+        "approvals.single_query_mode": "Actions without conversation", "approvals.unattended_mode": "Automated actions",
+        "approvals.deny": "Prohibited rules", "command_allowlist": "Always allowed rules",
+        "approvals.smart_policy": "Smart Evaluation Guidelines", "approvals.denial_breaker_threshold": "Limit of consecutive refusals",
+        "approvals.destructive_slash_confirm": "Confirm destructive commands", "approvals.mcp_reload_confirm": "Confirm MCP reload",
+        "security.redact_secrets": "Hide secrets", "security.allow_private_urls": "Allow private web addresses",
+        "browser.allow_private_urls": "Private web addresses of browser", "browser.auto_local_for_private_urls": "Local browser for private web addresses",
+        "browser.use_real_profile": "Use my real browser profile",
+        "checkpoints.enabled": "File Control Points", "checkpoints.max_snapshots": "Limit of control points",
+        "voice.max_recording_seconds": "Maximum recording time", "voice.auto_tts": "Read the answers aloud",
+        "voice.voice_chat_mode": "Voice Chat Mode", "voice.gpt_live.voice": "GPT-Live voice", "voice.gpt_live.instructions": "GPT-Live Personality",
+        "voice.gpt_live.model": "GPT-Live model", "voice.client_direct": "Direct voice from the device",
+        "voice.silence_duration": "Duration of silence before sending (s)", "voice.silence_threshold": "Silence Threshold",
+        "voice.barge_in": "Interrupt by speaking", "voice.barge_in_grace_seconds": "Time limit before interruption (s)",
+        "voice.barge_in_threshold_multiplier": "Sensitivity of interruption", "voice.stop_phrases": "Stopping phrases",
+        "voice.record_key": "Recording shortcut", "voice.submit_mode": "Sending transcript",
+        "voice.beep_enabled": "Start and end beep", "voice.beep_volume": "Volume of beep", "voice.thinking_sound": "Thinking sound",
+        "stt.enabled": "Voice recognition", "stt.echo_transcripts": "Reissue transcripts", "stt.provider": "Voice recognition provider",
+        "stt.streaming": "On-line transcript", "stt.language": "Default language",
+        "stt.cloud_trim_silence": "Cut silences before sending", "stt.cloud_trim_threshold_db": "Silence threshold (dB)",
+        "stt.cloud_trim_keep_ms": "Margin retained (ms)",
+        "stt.local.model": "Local transcription model", "stt.local.language": "Language of transcription",
+        "stt.openai.model": "OpenAI STT model", "stt.openai.streaming_model": "OpenAI live transcription model",
+        "stt.openai.language": "OpenAI language", "stt.groq.model": "Groq STT model", "stt.mistral.model": "Mistral STT model",
+        "stt.xai.model": "xAI STT model", "stt.deepinfra.model": "DeepInfra STT model",
+        "stt.elevenlabs.model_id": "ElevenLabs STT model", "stt.elevenlabs.language_code": "Language ElevenLabs",
+        "stt.elevenlabs.tag_audio_events": "Tag Audio Events", "stt.elevenlabs.diarize": "Speaker identification",
+        "tts.provider": "Voice synthesis provider", "tts.edge.voice": "Edge voice", "tts.openai.model": "OpenAI TTS model",
+        "tts.openai.voice": "OpenAI voice", "tts.elevenlabs.voice_id": "ElevenLabs voice", "tts.elevenlabs.model_id": "ElevenLabs model",
+        "tts.xai.voice_id": "Voice xAI (Grok)", "tts.xai.language": "Language xAI", "tts.xai.speed": "Speed of xAI playback",
+        "tts.xai.auto_speech_tags": "Automatic voice tags xAI", "tts.xai.optimize_streaming_latency": "Optimization of xAI latency",
+        "tts.xai.sample_rate": "Frequency of sampling xAI", "tts.xai.bit_rate": "xAI bit rate",
+        "tts.minimax.model": "MiniMax TTS model", "tts.minimax.voice_id": "MiniMax voice", "tts.mistral.model": "Mistral TTS model",
+        "tts.mistral.voice_id": "Mistral voice", "tts.gemini.model": "Gemini TTS model", "tts.gemini.voice": "Gemini voice",
+        "tts.neutts.model": "NeuTTS model", "tts.neutts.device": "NeuTTS device", "tts.kittentts.model": "KittenTTS model",
+        "tts.kittentts.voice": "KittenTTS voice", "tts.piper.voice": "Piper voice", "tts.deepinfra.model": "DeepInfra TTS model",
+        "tts.deepinfra.voice": "DeepInfra voice", "tts.keep_warm_seconds": "Keep engine ready (s)",
+        "tts.streaming.min_len": "Minimum length of a segment",
+        "memory.memory_enabled": "Persistent memory", "memory.user_profile_enabled": "User profile", "memory.memory_char_limit": "Memory budget",
+        "memory.user_char_limit": "Profile budget", "memory.provider": "Memory provider", "memory.write_approval": "Approve Memory Writings",
+        "memory.nudge_interval": "Memorization reminder (turns)",
+        "context.engine": "Context Engine", "compression.enabled": "Auto-compression", "compression.threshold": "Compression threshold",
+        "compression.codex_gpt55_autoraise": "Automatic Codex Compression Lift", "compression.target_ratio": "Compression objective",
+        "compression.protect_last_n": "Recent protected messages", "auxiliary.compression.timeout": "Compression model time (s)",
+        "delegation.model": "Subagent model", "delegation.provider": "Sub-agent provider", "delegation.max_iterations": "Subagent turn limit",
+        "delegation.max_concurrent_children": "Parallel sub-agents", "delegation.child_timeout_seconds": "Sub-agent delay",
+        "delegation.reasoning_effort": "Intensity of sub-agent reasoning",
+        "updates.non_interactive_local_changes": "Local changes to the built-in update"
     ]
 
     static let descriptions: [String: String] = [
-        "model_context_length": "Remplace la fenêtre de contexte détectée du modèle principal uniquement (en jetons). Laissez 0 pour utiliser la valeur détectée. N’affecte pas les modèles auxiliaires.",
-        "fallback_providers": "Fournisseurs et modèles essayés dans l’ordre si le modèle par défaut échoue.",
-        "display.personality": "Style par défaut de l’assistant pour les nouvelles sessions.",
-        "display.show_reasoning": "Afficher les sections de raisonnement quand le modèle les fournit.",
-        "desktop.repo_scan_enabled": "Analyser les dossiers du serveur à la recherche de dépôts Git à afficher dans Projets.",
-        "desktop.repo_scan_roots": "Dossiers à analyser. Laissez vide pour analyser le répertoire personnel.",
-        "desktop.repo_scan_exclude_paths": "Dossiers et leurs descendants à ignorer lors de la découverte de dépôts.",
-        "timezone": "Fuseau horaire IANA. Si vide, Hermes utilise celui du système.",
-        "browser.use_real_profile": "La navigation locale utilise vos vraies connexions : Hermes copie le profil de votre navigateur par défaut dans un instantané géré et le pilote avec son Chromium intégré. Seuls les navigateurs Chromium sont pris en charge.",
-        "agent.image_input_mode": "Contrôle la façon dont les images jointes sont envoyées au modèle.",
-        "agent.max_turns": "Nombre maximal de tours d’appel d’outils avant que Hermes n’arrête une exécution.",
-        "agent.service_tier": "Mode rapide : toujours, au début de chaque tour, ou au premier tour seulement, quand le modèle le propose.",
-        "agent.reasoning_effort": "Intensité de réflexion par défaut du modèle principal pour les nouvelles sessions.",
-        "terminal.cwd": "Dossier de projet par défaut pour les outils et le terminal.",
-        "terminal.persistent_shell": "Conserve l’état du shell entre les commandes lorsque le backend le permet.",
-        "terminal.env_passthrough": "Variables d’environnement transmises à l’exécution des outils.",
-        "terminal.docker_image": "Image de conteneur utilisée lorsque le backend d’exécution est Docker.",
-        "terminal.singularity_image": "Image utilisée lorsque le backend d’exécution est Singularity.",
-        "terminal.modal_image": "Image utilisée lorsque le backend d’exécution est Modal.",
-        "terminal.daytona_image": "Image utilisée lorsque le backend d’exécution est Daytona.",
-        "code_execution.mode": "Degré de restriction de l’exécution du code au projet actuel.",
-        "file_read_max_chars": "Nombre maximal de caractères que Hermes peut lire dans une demande de fichier.",
-        "approvals.timeout": "Après ce délai sans réponse, Hermes refuse l’action en attente (en secondes).",
-        "approvals.cron_mode": "Pour les commandes sensibles des routines, sans personne pour répondre : refuser ou autoriser automatiquement.",
-        "approvals.single_query_mode": "Pour les commandes sensibles lancées hors conversation : refuser ou autoriser automatiquement.",
-        "approvals.unattended_mode": "Pour les commandes sensibles des actions automatisées : refuser ou autoriser automatiquement.",
-        "approvals.deny": "Les commandes correspondant à ces règles sont refusées, même en mode sans demande d’accord.",
-        "command_allowlist": "Ces règles autorisent les commandes correspondantes sans nouvelle demande. Les interdictions restent prioritaires.",
-        "security.redact_secrets": "Masque les secrets détectés du contenu visible par le modèle lorsque c’est possible.",
-        "checkpoints.enabled": "Créer des instantanés de restauration avant les modifications de fichiers.",
-        "memory.memory_enabled": "Sauvegarder des souvenirs durables pouvant aider les sessions futures.",
-        "memory.user_profile_enabled": "Maintenir un profil compact de vos préférences.",
-        "context.engine": "Stratégie pour gérer les longues conversations proches de la limite de contexte.",
-        "compression.enabled": "Résumer le contexte ancien quand les conversations grossissent.",
-        "compression.codex_gpt55_autoraise": "Relever la compression à 85 % pour les modèles ChatGPT Codex OAuth pris en charge.",
-        "auxiliary.compression.timeout": "Secondes d’attente du modèle de compression par appel (120 par défaut). Augmentez pour les modèles locaux lents.",
-        "voice.auto_tts": "Lit automatiquement les réponses de l’agent à voix haute.",
-        "voice.voice_chat_mode": "Enchaîné : reconnaissance vocale → Hermes → synthèse vocale, avec les fournisseurs choisis ci-dessous. GPT-Live : un modèle vocal OpenAI full-duplex écoute et parle, et confie chaque vraie demande à Hermes. Nécessite une clé OpenAI ; la couche vocale est facturée 0,05 $ par minute.",
-        "voice.gpt_live.voice": "Voix du mode GPT-Live. Les identifiants de voix personnalisés sont acceptés.",
-        "voice.gpt_live.instructions": "Phrases supplémentaires pour la personnalité vocale en direct (ton, rythme, langue). Hermes conserve son propre prompt système.",
-        "voice.max_recording_seconds": "Au-delà de cette durée, l’enregistrement s’arrête et votre message est envoyé.",
-        "voice.client_direct": "Laisse l’appareil parler directement aux fournisseurs de voix compatibles, sans relais par le serveur.",
-        "voice.silence_duration": "Temps de silence après lequel Hermes considère que vous avez fini de parler.",
-        "voice.silence_threshold": "Niveau sonore en dessous duquel le micro est considéré comme silencieux.",
-        "voice.barge_in": "Parler pendant que l’agent répond coupe sa voix pour vous écouter.",
-        "voice.barge_in_grace_seconds": "Temps pendant lequel l’agent ignore votre voix juste après avoir commencé à parler.",
-        "voice.barge_in_threshold_multiplier": "Plus la valeur est élevée, plus il faut parler fort pour interrompre l’agent.",
-        "voice.stop_phrases": "Dire l’une de ces phrases arrête la conversation vocale.",
-        "stt.enabled": "Activer la transcription vocale locale ou via un fournisseur.",
-        "stt.echo_transcripts": "Publier la transcription brute des messages vocaux dans la conversation.",
-        "stt.streaming": "Affiche le texte pendant que vous parlez. Seuls OpenAI, xAI et ElevenLabs proposent ces sessions en direct ; en cas d’échec, Hermes revient à l’enregistrement complet.",
-        "stt.elevenlabs.language_code": "Code de langue ISO-639-3 facultatif. Vide = détection automatique par ElevenLabs.",
-        "tts.xai.voice_id": "ID de voix xAI (ex. eve) ou un ID de voix personnalisé.",
-        "tts.xai.language": "Code de langue parlée (ex. fr, pt-BR) ou « auto » pour la détection automatique.",
-        "tts.xai.speed": "Vitesse de lecture. 0,7 = plus lent, 1,0 = normal, 1,5 = plus rapide.",
-        "tts.xai.auto_speech_tags": "Laisser un LLM insérer des balises audio expressives ([laughing], [sighs]) avant la synthèse.",
-        "tts.xai.optimize_streaming_latency": "Compromis latence/qualité. 0 = meilleure qualité, 2 = latence minimale.",
-        "tts.xai.sample_rate": "Fréquence d’échantillonnage audio en Hz. Plus élevée = meilleure qualité, fichiers plus volumineux.",
-        "tts.xai.bit_rate": "Débit binaire MP3 en bps. S’applique uniquement lorsque le codec est mp3.",
-        "tts.neutts.device": "Périphérique d’inférence local pour NeuTTS.",
-        "delegation.reasoning_effort": "Vide : les sous-agents héritent de l’intensité de raisonnement de l’agent.",
-        "updates.non_interactive_local_changes": "Quand Hermes se met à jour depuis une application, conserve les modifications locales (stash) ou les abandonne (discard)."
+        "model_context_length": "Replace the detected context window of the main model only (in tokens). Leave 0 to use the detected value. Do not affect auxiliary models.",
+        "fallback_providers": "If the default model fails, Hermes tries these providers and models in order.",
+        "display.personality": "Default Wizard style for new sessions.",
+        "display.show_reasoning": "Show the reasoning sections when the model provides them.",
+        "desktop.repo_scan_enabled": "Analyze server folders looking for Git repositories to display in Projects.",
+        "desktop.repo_scan_roots": "Folders to analyze. Leave empty to analyze the personal directory.",
+        "desktop.repo_scan_exclude_paths": "Records and their descendants to be ignored when discovering deposits.",
+        "timezone": "Time zone IANA. If empty, Hermes uses the system.",
+        "browser.use_real_profile": "Local browsing uses your real connections: Hermes copies the profile of your default browser in a managed snapshot and the driver with its built-in Chromium. Only Chromium browsers are supported.",
+        "agent.image_input_mode": "Controls how the attached images are sent to the model.",
+        "agent.max_turns": "Maximum number of tool call spins before Hermes stops execution.",
+        "agent.service_tier": "Fast mode: always, at the beginning of each round, or in the first round only, when the model proposes it.",
+        "agent.reasoning_effort": "Intensity of reflection by default of the main model for new sessions.",
+        "terminal.cwd": "Default project folder for tools and terminal.",
+        "terminal.persistent_shell": "Keep the shell state between commands when the backend allows.",
+        "terminal.env_passthrough": "Environment variables transmitted to the execution of tools.",
+        "terminal.docker_image": "Container image used when the execution backend is Docker.",
+        "terminal.singularity_image": "Image used when the execution backend is singularity.",
+        "terminal.modal_image": "Image used when the execution backend is Modal.",
+        "terminal.daytona_image": "Image used when the execution backend is Daytona.",
+        "code_execution.mode": "Degree of restriction of code execution to the current project.",
+        "file_read_max_chars": "Maximum number of characters Hermes can read in a file request.",
+        "approvals.timeout": "After this period without reply, Hermes refuses the pending action (in seconds).",
+        "approvals.cron_mode": "For sensitive routine orders, no person to answer: refuse or authorize automatically.",
+        "approvals.single_query_mode": "For sensitive commands launched out of conversation: refuse or allow automatically.",
+        "approvals.unattended_mode": "For sensitive commands of automated actions: refuse or allow automatically.",
+        "approvals.deny": "Commands corresponding to these rules are refused, even in mode without a request for agreement.",
+        "command_allowlist": "These rules allow the corresponding orders without further request. Prohibitions remain a priority.",
+        "security.redact_secrets": "Masks the secrets detected of the visible content by the model when possible.",
+        "checkpoints.enabled": "Create restore snapshots before file changes.",
+        "memory.memory_enabled": "Save lasting memories that can help future sessions.",
+        "memory.user_profile_enabled": "Maintain a compact profile of your preferences.",
+        "context.engine": "Strategy to manage long conversations close to the context limit.",
+        "compression.enabled": "Summarize the old context when conversations grow.",
+        "compression.codex_gpt55_autoraise": "Raise compression to 85% for supported ChatGPT Codex OAuth models.",
+        "auxiliary.compression.timeout": "Second call compression model waits (120 by default). Increase for slow local models.",
+        "voice.auto_tts": "Automatically reads the agent's answers out loud.",
+        "voice.voice_chat_mode": "Chained mode uses your selected speech recognition and text-to-speech providers. GPT-Live streams audio through OpenAI and sends requests to Hermes. It requires an OpenAI key and costs $0.05 per minute for voice.",
+        "voice.gpt_live.voice": "Voice of GPT-Live mode. Custom voice identifiers are accepted.",
+        "voice.gpt_live.instructions": "Additional phrases for live voice personality (ton, rhythm, language). Hermes retains its own prompt system.",
+        "voice.max_recording_seconds": "Beyond this time, the recording stops and your message is sent.",
+        "voice.client_direct": "Let the device speak directly to the compatible voice providers, without relays by the server.",
+        "voice.silence_duration": "Time of silence after which Hermes considers you to be finished talking.",
+        "voice.silence_threshold": "Sound level below which the microphone is considered silent.",
+        "voice.barge_in": "Talk while the agent answers cuts his voice to listen to you.",
+        "voice.barge_in_grace_seconds": "Time when the agent ignores your voice right after he starts talking.",
+        "voice.barge_in_threshold_multiplier": "The higher the value, the louder it is to interrupt the agent.",
+        "voice.stop_phrases": "Saying one of these sentences stops the voice conversation.",
+        "stt.enabled": "Enable local voice transcription or via a provider.",
+        "stt.echo_transcripts": "Publish the gross transcription of voice messages in the conversation.",
+        "stt.streaming": "Displays the text while you speak. Only OpenAI, xAI and ElevenLabs offer these live sessions. in case of failure, Hermes returns to full recording.",
+        "stt.elevenlabs.language_code": "Optional ISO 639-3 language code. Leave blank for automatic detection by ElevenLabs.",
+        "tts.xai.voice_id": "Voice ID xAI (e.g. eve) or a custom voice ID.",
+        "tts.xai.language": "Spoken language code (e.g. fr, pt-BR) or auto for automatic detection.",
+        "tts.xai.speed": "Playback speed. Use 0.7 for slower speech, 1.0 for normal speed, or 1.5 for faster speech.",
+        "tts.xai.auto_speech_tags": "Let the model add expressive audio tags such as [laughing] and [sighs] before speech synthesis.",
+        "tts.xai.optimize_streaming_latency": "Choose 0 for highest quality or 2 for lowest latency.",
+        "tts.xai.sample_rate": "Audio sample rate in Hz. Higher rates improve quality and increase file size.",
+        "tts.xai.bit_rate": "Bps binary MP3 flow rate. S的 only applies when codec is mp3.",
+        "tts.neutts.device": "Local inference device for NeuTTS.",
+        "delegation.reasoning_effort": "Empty: Sub-agents inherit the agent's intensity of reasoning.",
+        "updates.non_interactive_local_changes": "When Hermes updates from an application, keep local changes (stash) or drop them (discard)."
     ]
 }

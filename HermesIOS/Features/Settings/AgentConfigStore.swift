@@ -25,7 +25,7 @@ final class AgentConfigStore {
     var demo: Bool { app.demo }
     var loaded: Bool { !fields.isEmpty }
     var title: String { app.profiles.first { $0.name == profile }?.title ?? (profile == "default" ? "Hermes" : profile.capitalized) }
-    var serverName: String { app.activeConnection?.name ?? "Aperçu interactif" }
+    var serverName: String { app.activeConnection?.name ?? "Interactive demo" }
 
     /// Fields the desktop shows although `DEFAULT_CONFIG` does not declare them.
     private static let extraFields: [String: JSONValue] = ["agent.reasoning_effort": ["type": "string"]]
@@ -158,7 +158,7 @@ final class AgentConfigStore {
         let result = try await tools.request("/api/model/set", method: "POST", body: body)
         if result["confirm_required"].bool {
             let message = result["confirm_message"].string
-            return .needsConfirmation(message.isEmpty ? "Ce modèle peut entraîner des coûts élevés. Hermes demande votre confirmation avant de l’utiliser." : message)
+            return .needsConfirmation(message.isEmpty ? "This model can result in high costs. Hermes asks for your confirmation before using it." : message)
         }
         return .done
     }
@@ -253,7 +253,7 @@ enum SettingsDemo {
         AgentConfigStore.merge(defaults, [
             "model": "Hermes", "timezone": "Europe/Paris",
             "voice": ["voice_chat_mode": "chained", "silence_duration": .number(1.2)],
-            "stt": ["provider": "openai", "streaming": true, "language": "fr"],
+            "stt": ["provider": "openai", "streaming": true, "language": "en"],
             "tts": ["provider": "openai", "openai": ["voice": "nova"]],
             "fallback_providers": [["provider": "openrouter", "model": "anthropic/claude-sonnet-4.6"]],
             "command_allowlist": ["git status"]

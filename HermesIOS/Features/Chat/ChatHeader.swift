@@ -14,10 +14,10 @@ struct ChatHeaderContainer: View {
     var body: some View {
         ChatHeader(
             model: model,
-            title: model.selected?.title ?? "Nouvelle conversation",
+            title: model.selected?.title ?? "New chat",
             showsConnection: model.state != .connected && !model.demo,
             agentTitle: model.agent?.title ?? "Hermes",
-            connectionName: model.activeConnection?.name ?? (model.demo ? "Aperçu interactif" : ""),
+            connectionName: model.activeConnection?.name ?? (model.demo ? "Interactive demo" : ""),
             demo: model.demo,
             hasConversation: model.selected != nil,
             actionsDisabled: model.transcript.running || model.sending || model.voiceActive || model.state != .connected,
@@ -65,15 +65,13 @@ struct ChatHeader: View, Equatable {
             if hasConversation {
                 AppMenu {
                     AppMenuButton("Conversations", systemImage: "bubble.left.and.bubble.right") { history() }
-                    AppMenuButton("Créer une branche", systemImage: "arrow.triangle.branch") { Task { await model.branchConversation() } }
-                    AppMenuButton("Résumer le contexte", systemImage: "arrow.down.right.and.arrow.up.left") { compress() }
+                    AppMenuButton("Create a branch", systemImage: "arrow.triangle.branch") { Task { await model.branchConversation() } }
+                    AppMenuButton("Summarize Context", systemImage: "arrow.down.right.and.arrow.up.left") { compress() }
                 } label: { HeaderCircleLabel(symbol: "ellipsis", badge: false) }
                     .disabled(actionsDisabled)
-                    .accessibilityLabel("Actions de la conversation")
-            } else {
-                HeaderCircle(symbol: "bubble.left.and.bubble.right", label: "Conversations du profil actif", id: "quick-history", action: history)
+                    .accessibilityLabel("Conversation actions")
             }
-            HeaderCircle(symbol: "square.and.pencil", label: "Nouvelle conversation", id: "new-chat", tint: AppTheme.accent) { Haptics.select(); newChat() }
+            HeaderCircle(symbol: "square.and.pencil", label: "New chat", id: "new-chat", tint: AppTheme.accent) { Haptics.select(); newChat() }
         }.padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 10)
     }
 
@@ -81,26 +79,25 @@ struct ChatHeader: View, Equatable {
     private var agentCapsule: some View {
         Button { Haptics.select(); switchAgent() } label: {
             HStack(spacing: 9) {
-                OrbView(phase: running ? .thinking : .idle, animated: running).frame(width: 28, height: 28)
+                AgentMark(size: 32)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(agentTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
                     if showsConnection {
                         ConnectionIndicator(model: model).font(.caption2).lineLimit(1)
                     } else if running {
-                        Text(activity ?? "Réfléchit…").font(.caption2).foregroundStyle(AppTheme.accent).lineLimit(1)
+                        Text(activity ?? "Thinking…").font(.caption2).foregroundStyle(AppTheme.accent).lineLimit(1)
                             .contentTransition(.opacity).animation(.easeInOut(duration: 0.2), value: activity)
                     } else {
                         Text(hasConversation ? title : connectionName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                            .accessibilityLabel(demo ? "Aperçu interactif" : "Connecté à Hermes")
+                            .accessibilityLabel(demo ? "Interactive demo" : "Connected to Hermes")
                             .accessibilityIdentifier("connection-status")
                     }
                 }.frame(alignment: .leading)
                 Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary).accessibilityHidden(true)
             }.padding(.leading, 8).padding(.trailing, 12).frame(minHeight: 44)
-                .background(AppTheme.surface, in: Capsule())
-                .overlay(Capsule().strokeBorder(AppTheme.line))
+
                 .contentShape(Capsule())
-        }.buttonStyle(.plain).accessibilityLabel("Changer d’agent : \(agentTitle)").accessibilityIdentifier("switch-profile")
+        }.buttonStyle(.plain).accessibilityLabel("Change agent: \(agentTitle)").accessibilityIdentifier("switch-profile")
     }
 }
 

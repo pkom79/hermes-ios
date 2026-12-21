@@ -16,7 +16,7 @@ final class VoiceMetrics {
         case submitSent, submitAck
         /// Agent: first text delta, and first text handed to the speech socket.
         case firstDelta, firstTextToTTS
-        /// The local « Je regarde ça » started playing.
+        /// The local « Je regarde ça started playing.
         case filler
         /// Speech: first PCM from the server, first buffer scheduled on the speaker.
         case firstPCM, playbackStart
@@ -31,7 +31,7 @@ final class VoiceMetrics {
         let wall = Date()
     }
 
-    /// The recorded « Je regarde ça » fillers. Off: they were generic and often out of place in the conversation.
+    /// The recorded « Je regarde ça fillers. Off: they were generic and often out of place in the conversation.
     /// Turned on only by the bench (`--bench-hold`) to measure what they hide.
     var holdingLineEnabled = false
     /// Bench without speech synthesis: the turn ends when the reply text is complete (quiet, and no TTS quota used).

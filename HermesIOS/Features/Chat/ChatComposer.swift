@@ -95,33 +95,37 @@ struct ChatComposer: View, Equatable {
                                     Text(item.name).lineLimit(1).frame(maxWidth: 140)
                                     Button { model.removeAttachment(item) } label: {
                                         Image(systemName: "xmark").frame(width: 32, height: 44)
-                                    }.disabled(state.sending).accessibilityLabel("Retirer \(item.name)")
+                                    }.disabled(state.sending).accessibilityLabel("Remove \(item.name)")
                                 }.font(.caption).padding(.leading, 12).background(AppTheme.background, in: RoundedRectangle(cornerRadius: 14))
                             }
                         }
                     }.padding(.horizontal, 4).accessibilityIdentifier("pending-attachments")
                 }
-                if state.importing { ProgressView("Ajout…").font(.caption).padding(8) }
+                if state.importing { ProgressView("Add…").font(.caption).padding(8) }
                 if let error = state.chatError {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "exclamationmark.circle").padding(.top, 12)
                         Text(error).font(.caption).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
                         Button { model.chatError = nil } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                            .accessibilityLabel("Fermer le message")
+                            .accessibilityLabel("Close Message")
                     }.foregroundStyle(AppTheme.accent).padding(.leading, 8).accessibilityIdentifier("chat-error")
                 }
                 HStack(alignment: .bottom, spacing: 2) {
                     messageActions
-                    TextField("Demander à \(state.agentTitle)", text: $model.draft, axis: .vertical)
+                    TextField("Ask \(state.agentTitle)", text: $model.draft, axis: .vertical)
                         .lineLimit(1...6).font(.body).focused(focused)
                         .padding(.vertical, 8).frame(minHeight: 44)
                         .accessibilityIdentifier("chat-composer")
                     trailingButton
                 }
             }.padding(.horizontal, 6).padding(.vertical, 4)
-                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(AppTheme.line))
-                .shadow(color: .black.opacity(0.06), radius: 18, y: 5)
+                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(AppTheme.line))
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [.blue, .purple, .pink, .yellow], startPoint: .leading, endPoint: .trailing)
+                        .frame(height: 2).padding(.horizontal, 15).accessibilityHidden(true)
+                }
+                .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
                 .animation(.spring(response: 0.32, dampingFraction: 0.82), value: showsSend)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("composer-surface")
@@ -137,7 +141,7 @@ struct ChatComposer: View, Equatable {
                 .rotationEffect(.degrees(state.attachOpen ? 45 : 0))
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(state.attachDisabled && state.attachments.count < 4)
-            .accessibilityLabel(state.attachOpen ? "Fermer les pièces jointes" : "Ajouter une pièce jointe").accessibilityIdentifier("message-actions")
+            .accessibilityLabel(state.attachOpen ? "Close Attachments" : "Add Attachment").accessibilityIdentifier("message-actions")
     }
 
     /// Voice while the field is empty; send (or stop) as soon as there is something to send or a reply is running.
@@ -153,9 +157,9 @@ struct ChatComposer: View, Equatable {
     private var voiceButton: some View {
         Button { Haptics.select(); present(.voice) } label: {
             Image(systemName: "waveform").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 40, height: 40).background(AppTheme.accent, in: Circle())
+                .frame(width: 40, height: 40).background(AppTheme.blue, in: Circle())
                 .frame(width: 44, height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("Conversation vocale").accessibilityIdentifier("voice-mode")
+        }.buttonStyle(.plain).accessibilityLabel("Voice conversation").accessibilityIdentifier("voice-mode")
             .disabled(state.voiceDisabled).opacity(state.voiceDisabled ? 0.45 : 1)
     }
 
@@ -170,10 +174,10 @@ struct ChatComposer: View, Equatable {
             Image(systemName: state.running ? "stop.fill" : "arrow.up")
                 .font(.system(size: state.running ? 13 : 18, weight: .semibold))
                 .foregroundStyle(.white).frame(width: 40, height: 40)
-                .background(state.canSend || state.running ? AppTheme.accent : Color.secondary.opacity(0.28), in: Circle())
+                .background(state.canSend || state.running ? AppTheme.blue : Color.secondary.opacity(0.28), in: Circle())
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(!state.canSend && !state.running)
-            .accessibilityLabel(state.running ? "Arrêter la réponse" : "Envoyer")
+            .accessibilityLabel(state.running ? "Stop generating" : "Send")
             .accessibilityIdentifier("send-message")
     }
 }

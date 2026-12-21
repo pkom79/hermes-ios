@@ -80,7 +80,7 @@ final class LiveActivities {
     func startReply(title: String, profile: String) {
         guard reply == nil, call == nil, enabled else { return }
         replyStart = Date()
-        let state = HermesActivityAttributes.ContentState(phase: "working", title: title, detail: "Réfléchit…", muted: false, startedAt: replyStart.timeIntervalSince1970)
+        let state = HermesActivityAttributes.ContentState(phase: "working", title: title, detail: "Thinking…", muted: false, startedAt: replyStart.timeIntervalSince1970)
         guard let activity = try? Activity<HermesActivityAttributes>.request(attributes: .init(kind: "reply", profile: profile), content: .init(state: state, staleDate: nil), pushType: .token) else { return }
         reply = activity
         let started = replyStart.timeIntervalSince1970, identifier = activity.id, register = register
@@ -107,13 +107,13 @@ final class LiveActivities {
         Task.detached { await box.activity.end(nil, dismissalPolicy: .immediate); await unregister?(identifier) }
     }
 
-    /// The turn finished. In the foreground the activity just disappears; otherwise it stays as « Réponse prête ».
+    /// The turn finished. In the foreground the activity just disappears; otherwise it stays as « Réponse prête.
     func finishReply(foreground: Bool) {
         guard let activity = reply else { return }
         reply = nil
         replyTokens?.cancel(); replyTokens = nil
         let identifier = activity.id, unregister = unregister
-        let state = HermesActivityAttributes.ContentState(phase: "done", title: activity.content.state.title, detail: "Réponse prête", muted: false, startedAt: replyStart.timeIntervalSince1970)
+        let state = HermesActivityAttributes.ContentState(phase: "done", title: activity.content.state.title, detail: "Reply ready", muted: false, startedAt: replyStart.timeIntervalSince1970)
         let box = ActivityBox(activity: activity)
         Task.detached {
             await box.activity.end(.init(state: state, staleDate: nil), dismissalPolicy: foreground ? .immediate : .after(.now + 15 * 60))

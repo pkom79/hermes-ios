@@ -16,8 +16,8 @@ struct VoiceConversationSettingsView: View {
     private static let listening = ["voice.silence_duration", "voice.silence_threshold", "voice.barge_in", "voice.barge_in_grace_seconds",
                                     "voice.barge_in_threshold_multiplier", "voice.stop_phrases", "voice.max_recording_seconds"]
     private static let modes: [(id: String, title: String, detail: String)] = [
-        ("chained", "Enchaîné", "La reconnaissance vocale transcrit votre voix, Hermes répond, puis la synthèse vocale lit la réponse, avec les fournisseurs choisis dans « Reconnaissance vocale » et « Synthèse vocale »."),
-        ("gpt-live", "GPT-Live", "Un modèle vocal OpenAI full-duplex écoute et parle en temps réel, et confie chaque vraie demande à Hermes avec tous ses outils. Nécessite une clé OpenAI ; la couche vocale est facturée 0,05 $ par minute.")
+        ("chained", "Chained", "Voice recognition transcribes your voice, Hermes responds, then the voice synthesis reads the answer, with the providers chosen in Voice recognition and Voice synthesis."),
+        ("gpt-live", "GPT-Live", "GPT-Live lets you talk and listen at the same time. OpenAI handles voice and passes requests to Hermes. Voice requires an OpenAI key and costs $0.05 per minute.")
     ]
     private var mode: String { store.value("voice.voice_chat_mode").string.isEmpty ? "chained" : store.value("voice.voice_chat_mode").string }
     private var pageKeys: [String] { store.keys(on: "voice.conversation") }
@@ -35,10 +35,10 @@ struct VoiceConversationSettingsView: View {
                     }
                     if mode == "gpt-live", !live.isNull {
                         CredentialStatusRow(store: store, configured: live["available"].bool,
-                                            configuredText: "Clé OpenAI disponible sur le serveur",
-                                            missingText: "Aucune clé OpenAI : GPT-Live ne peut pas démarrer.")
+                                            configuredText: "OpenAI key available on the server",
+                                            missingText: "No OpenAI key: GPT-Live can't start.")
                     }
-                } header: { Text("Mode de conversation") }
+                } header: { Text("Conversation Mode") }
             }
             if mode == "gpt-live" {
                 let liveKeys = pageKeys.filter { $0.hasPrefix("voice.gpt_live.") }
@@ -46,12 +46,12 @@ struct VoiceConversationSettingsView: View {
             }
             Section {
                 ConfigFieldRows(store: store, keys: Self.listening)
-            } header: { Text("Écoute et interruption") } footer: {
-                Text("Ces réglages décident quand Hermes considère que vous avez fini de parler, et comment vous pouvez lui couper la parole.")
+            } header: { Text("Listening and interruptions") } footer: {
+                Text("These settings decide when Hermes thinks you're done talking, and how you can cut off her speech.")
             }
             let others = pageKeys.filter { $0 != "voice.voice_chat_mode" && !$0.hasPrefix("voice.gpt_live.") && !Self.listening.contains($0) }
-            if !others.isEmpty { Section("Autres réglages") { ConfigFieldRows(store: store, keys: others) } }
-        }.modernList().navigationTitle("Conversation vocale").navigationBarTitleDisplayMode(.inline)
+            if !others.isEmpty { Section("Other settings") { ConfigFieldRows(store: store, keys: others) } }
+        }.modernList().navigationTitle("Voice conversation").navigationBarTitleDisplayMode(.inline)
             .task { await loadStatus() }
             .onChange(of: mode) { Task { await loadStatus() } }
     }
@@ -77,29 +77,29 @@ struct TranscriptionSettingsView: View {
             if store.value("stt.enabled") != false {
                 Section {
                     VoiceProviderPicker(store: store, key: "stt.provider", providers: providers) { name in
-                        SettingsCatalog.liveTranscriptionProviders.contains(name) ? "En direct" : nil
+                        SettingsCatalog.liveTranscriptionProviders.contains(name) ? "Live" : nil
                     }
-                } header: { Text("Fournisseur") } footer: {
-                    Text("« En direct » : le texte s’affiche pendant que vous parlez. Les fournisseurs sans clé tournent sur le serveur Hermes.")
+                } header: { Text("Provider") } footer: {
+                    Text("Live: the text will appear while you are talking. Keyless providers will run on the Hermes server.")
                 }
                 if store.fields["stt.streaming"] != nil {
                     Section {
                         ConfigFieldRow(store: store, key: "stt.streaming")
                         if store.value("stt.streaming").bool && !SettingsCatalog.liveTranscriptionProviders.contains(provider) {
-                            Label("\(SettingsCatalog.optionLabel(provider, key: "stt.provider")) ne propose pas de session en direct : Hermes transcrira l’enregistrement complet.", systemImage: "info.circle")
+                            Label("\(SettingsCatalog.optionLabel(provider, key: "stt.provider")) does not propose a live session: Hermes will transcribe the full recording.", systemImage: "info.circle")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         if provider == "openai" { ConfigFieldRows(store: store, keys: ["stt.openai.streaming_model"]) }
-                    } header: { Text("Transcription en direct") }
+                    } header: { Text("On-line transcript") }
                 }
                 let specific = pageKeys.filter { providerSpecific($0) == provider && $0 != "stt.openai.streaming_model" }
                 if !specific.isEmpty {
-                    Section("Réglages \(SettingsCatalog.optionLabel(provider, key: "stt.provider"))") { ConfigFieldRows(store: store, keys: specific) }
+                    Section("Settings \(SettingsCatalog.optionLabel(provider, key: "stt.provider"))") { ConfigFieldRows(store: store, keys: specific) }
                 }
                 let general = pageKeys.filter { providerSpecific($0) == nil && !["stt.enabled", "stt.provider", "stt.streaming"].contains($0) }
-                if !general.isEmpty { Section("Général") { ConfigFieldRows(store: store, keys: general) } }
+                if !general.isEmpty { Section("General") { ConfigFieldRows(store: store, keys: general) } }
             }
-        }.modernList().navigationTitle("Reconnaissance vocale").navigationBarTitleDisplayMode(.inline)
+        }.modernList().navigationTitle("Voice recognition").navigationBarTitleDisplayMode(.inline)
             .task { await store.loadCredentials() }
     }
 }
@@ -122,10 +122,10 @@ struct SpeechSettingsView: View {
             Section { ConfigFieldRows(store: store, keys: ["voice.auto_tts"]) }
             Section {
                 VoiceProviderPicker(store: store, key: "tts.provider", providers: providers) { name in
-                    SettingsCatalog.streamingSpeechProviders.contains(name) ? "Flux continu" : "Par phrase"
+                    SettingsCatalog.streamingSpeechProviders.contains(name) ? "Streaming" : "By sentence"
                 }
-            } header: { Text("Fournisseur") } footer: {
-                Text("« Flux continu » : l’audio arrive par morceaux dès les premiers mots, pour la latence la plus faible. « Par phrase » : chaque phrase est synthétisée puis lue.")
+            } header: { Text("Provider") } footer: {
+                Text("Streaming plays audio as it arrives. By sentence waits for a complete sentence before reading it aloud.")
             }
             let specific = pageKeys.filter { providerSpecific($0) == SettingsCatalog.settingsSection(provider) }
             if !specific.isEmpty {
@@ -136,20 +136,20 @@ struct SpeechSettingsView: View {
                         else if key == "tts.gemini.model" { ConfigFieldRow(store: store, key: key, options: Self.geminiModels) }
                         else { ConfigFieldRow(store: store, key: key) }
                     }
-                } header: { Text("Réglages \(SettingsCatalog.optionLabel(provider, key: "tts.provider"))") } footer: {
+                } header: { Text("Settings \(SettingsCatalog.optionLabel(provider, key: "tts.provider"))") } footer: {
                     if provider == "gemini-voix" {
-                        Text("Voix : le nom exact de votre voix Voice design dans AI Studio, son identifiant voice_…, ou une voix de base. Modèle conseillé : gemini-3.8-flash-lite-tts. Nécessite le plugin gemini-voix sur le serveur et GEMINI_API_KEY dans les clés de ce profil.")
+                        Text("Enter a Voice Design name from AI Studio, a voice_… ID, or a built-in voice. Recommended model: gemini-3.8-flash-lite-tts. Requires the gemini-voix server plugin and GEMINI_API_KEY in this profile.")
                     } else if provider == "elevenlabs", !voices.isNull, !voices["available"].bool {
                         Text(voices["error"].string == "unauthorized"
-                             ? "La clé ElevenLabs a été refusée : les voix de votre compte ne peuvent pas être listées."
-                             : "Ajoutez la clé ElevenLabs dans « Clés et identifiants » pour choisir parmi les voix de votre compte.")
+                             ? "The ElevenLabs key has been refused: the voices of your account cannot be listed."
+                             : "Add the ElevenLabs key to Keys and credentials to choose from the voices of your account.")
                     }
                 }
             }
             VoiceSampleSection(store: store)
             let general = pageKeys.filter { providerSpecific($0) == nil && !["voice.auto_tts", "tts.provider"].contains($0) }
-            if !general.isEmpty { Section("Général") { ConfigFieldRows(store: store, keys: general) } }
-        }.modernList().navigationTitle("Synthèse vocale").navigationBarTitleDisplayMode(.inline)
+            if !general.isEmpty { Section("General") { ConfigFieldRows(store: store, keys: general) } }
+        }.modernList().navigationTitle("Voice synthesis").navigationBarTitleDisplayMode(.inline)
             .task { await store.loadCredentials(); await loadVoices() }
             .onChange(of: provider) { Task { await loadVoices() } }
     }
@@ -230,15 +230,15 @@ struct VoiceProviderPicker: View {
         }
         if store.hasCredential(for: selected) == false {
             CredentialStatusRow(store: store, configured: false, configuredText: "",
-                                missingText: "Clé \(SettingsCatalog.voiceKeyNames(selected).last ?? "") manquante sur le serveur.")
+                                missingText: "Key \(SettingsCatalog.voiceKeyNames(selected).last ?? "") missing on the server.")
         }
     }
 
     private func status(_ name: String, _ credential: Bool?) -> String? {
-        if SettingsCatalog.keylessVoiceProviders.contains(name) { return "Sur le serveur, sans clé" }
+        if SettingsCatalog.keylessVoiceProviders.contains(name) { return "On the server, no key" }
         switch credential {
-        case true: return "Clé configurée"
-        case false: return "Clé manquante"
+        case true: return "Key configured"
+        case false: return "Missing key"
         default: return nil
         }
     }
@@ -257,7 +257,7 @@ struct CredentialStatusRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label(missingText, systemImage: "key").font(.caption).foregroundStyle(AppTheme.accent)
                 NavigationLink { CredentialsSettingsView(app: store.app, profile: store.profile) } label: {
-                    Text("Ajouter la clé dans « Clés et identifiants »").font(.caption.weight(.medium))
+                    Text("Add key to Keys and credentials").font(.caption.weight(.medium))
                 }
             }
         }
@@ -269,26 +269,26 @@ struct CredentialStatusRow: View {
 /// so a voice can be auditioned from the phone before a call. Billed like any spoken reply.
 private struct VoiceSampleSection: View {
     let store: AgentConfigStore
-    @State private var text = "Bonjour! C’est moi, ton agent. Dis-moi ce que je peux faire pour toi aujourd’hui."
+    @State private var text = "Hello, I'm your agent, tell me what I can do for you today."
     @State private var busy = false
     @State private var failure: String?
     @State private var player: AVAudioPlayer?
 
     var body: some View {
         Section {
-            TextField("Phrase à faire lire", text: $text, axis: .vertical).lineLimit(1...4)
+            TextField("Phrase to read", text: $text, axis: .vertical).lineLimit(1...4)
             Button {
                 Task { await play() }
             } label: {
                 HStack {
-                    Label(busy ? "Synthèse…" : "Tester la voix", systemImage: "play.circle")
+                    Label(busy ? "Speaking…" : "Test voice", systemImage: "play.circle")
                     if busy { Spacer(); ProgressView() }
                 }
             }.disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.app.demo)
                 .accessibilityIdentifier("voice-sample")
             if let failure { Text(failure).font(.caption).foregroundStyle(.red) }
-        } header: { Text("Essayer") } footer: {
-            Text("Lit la phrase avec le fournisseur et la voix enregistrés pour cet agent. Enregistrez d’abord un changement de voix pour l’entendre.")
+        } header: { Text("Try") } footer: {
+            Text("Read the sentence with the provider and the recorded voice for this agent. First record a change of voice to hear it.")
         }
     }
 
@@ -299,7 +299,7 @@ private struct VoiceSampleSection: View {
             let result = try await store.tools.request("/api/audio/speak", method: "POST", body: ["text": .string(text)])
             let url = result["data_url"].string
             guard let comma = url.firstIndex(of: ","), let audio = Data(base64Encoded: String(url[url.index(after: comma)...])) else {
-                throw RPCFailure("Hermes n’a pas renvoyé d’audio.")
+                throw RPCFailure("Hermes didn't send back audio.")
             }
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
             try AVAudioSession.sharedInstance().setActive(true)

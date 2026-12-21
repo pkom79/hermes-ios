@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Placeholder rows with the shape of the real ones (avatar, title, detail) while Hermes data has
-/// not arrived and nothing is cached. Only the first row speaks, as « Chargement ».
+/// not arrived and nothing is cached. Only the first row speaks, as « Chargement.
 /// In a List each row is a list row; in a stack they simply stack.
 struct SkeletonRows: View {
     var count = 4
@@ -9,8 +9,8 @@ struct SkeletonRows: View {
     /// Rounded surface cards, as the conversation list draws its rows.
     var card = false
 
-    private static let titles = ["Un titre de conversation", "Une idée à poursuivre", "Le point du matin", "Un projet en cours", "Une question ouverte", "Une note rapide"]
-    private static let details = ["Un aperçu du dernier message reçu", "Quelques mots de contexte", "La suite de l’échange avec votre agent", "Un détail à reprendre plus tard"]
+    private static let titles = ["A title of conversation", "An idea to continue", "Morning briefing", "One project in progress", "An open question", "A quick note"]
+    private static let details = ["An overview of the last message received", "A few words of context", "The continuation of the exchange with your agent", "A detail to be taken up later"]
 
     var body: some View {
         ForEach(0..<count, id: \.self) { index in
@@ -24,7 +24,7 @@ struct SkeletonRows: View {
             }.padding(.vertical, card ? 14 : 6).padding(.horizontal, card ? 14 : 0)
                 .background(card ? AppTheme.surface : .clear, in: RoundedRectangle(cornerRadius: 18))
                 .redacted(reason: .placeholder).shimmering()
-                .accessibilityElement(children: .ignore).accessibilityLabel("Chargement")
+                .accessibilityElement(children: .ignore).accessibilityLabel("Loading")
                 .accessibilityHidden(index != 0)
         }
     }
@@ -34,22 +34,22 @@ struct SkeletonRows: View {
 struct SkeletonBubbles: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 27) {
-            Text("Une question posée à votre agent, en quelques mots.").font(.body)
+            Text("A question to your agent, in a few words.").font(.body)
                 .padding(.horizontal, 17).padding(.vertical, 12)
                 .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 22))
                 .frame(maxWidth: .infinity, alignment: .trailing)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Hermes").font(.subheadline.weight(.medium))
-                Text("Une réponse qui tient sur plusieurs lignes, avec le contexte utile et la suite à donner à l’échange.").font(.body)
+                Text("A response that takes several lines, with the useful context and the follow-up to be given to the exchange.").font(.body)
             }
-            Text("Une précision.").font(.body)
+            Text("A precision.").font(.body)
                 .padding(.horizontal, 17).padding(.vertical, 12)
                 .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 22))
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }.padding(.horizontal, 24).padding(.top, 12)
             .frame(maxWidth: 750).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .redacted(reason: .placeholder).shimmering()
-            .accessibilityElement(children: .ignore).accessibilityLabel("Chargement de la conversation")
+            .accessibilityElement(children: .ignore).accessibilityLabel("Loading conversation")
     }
 }
 

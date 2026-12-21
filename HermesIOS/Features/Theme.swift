@@ -1,19 +1,17 @@
 import SwiftUI
 
 enum AppTheme {
-    static let accent = Color(red: 0.81, green: 0.29, blue: 0.19)
-    static let background = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.075, green: 0.08, blue: 0.08, alpha: 1) : UIColor(red: 0.973, green: 0.965, blue: 0.947, alpha: 1) })
-    static let surface = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.13, alpha: 1) : .white })
+    static let blue = Color(red: 0.15, green: 0.15, blue: 0.87)
+    static let accent = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.67, green: 0.69, blue: 1, alpha: 1) : UIColor(red: 0.09, green: 0.09, blue: 0.84, alpha: 1) })
+    static let background = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.035, green: 0.039, blue: 0.125, alpha: 1) : UIColor(white: 0.98, alpha: 1) })
+    static let surface = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.085, green: 0.09, blue: 0.19, alpha: 1) : .white })
     static let muted = Color.secondary
     static let line = Color.primary.opacity(0.08)
     static let colors: [Color] = [accent, Color(red: 0.3, green: 0.43, blue: 0.35), Color(red: 0.44, green: 0.39, blue: 0.59), Color(red: 0.38, green: 0.48, blue: 0.62)]
     static func color(_ name: String) -> Color { colors[name.utf8.reduce(0) { ($0 + Int($1)) % colors.count }] }
 
-    /// Large navigation titles keep the serif voice of the app's headings; inline titles stay system.
     @MainActor static func configureNavigationBars() {
-        let base = UIFont.preferredFont(forTextStyle: .largeTitle)
-        guard let serif = base.fontDescriptor.withDesign(.serif)?.withSymbolicTraits(.traitBold) ?? base.fontDescriptor.withDesign(.serif) else { return }
-        UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFont(descriptor: serif, size: 0)]
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFont.preferredFont(forTextStyle: .largeTitle)]
     }
 }
 
@@ -33,17 +31,26 @@ struct AgentMark: View {
     var size: CGFloat = 52
     var color: Color = AppTheme.accent
     var body: some View {
-        ZStack {
-            ForEach(0..<6) { index in
-                Ellipse().fill(color)
-                    .frame(width: size * 0.22, height: size * 0.52)
-                    .offset(y: -size * 0.21)
-                    .rotationEffect(.degrees(Double(index) * 60))
-            }
-            Circle().fill(AppTheme.background).frame(width: size * 0.14)
+        Image("HermesWing").resizable().renderingMode(.template).scaledToFit()
+            .foregroundStyle(color).frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
+struct WorkspaceBanner: View {
+    let title: String
+    let subtitle: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.largeTitle.weight(.semibold).width(.condensed)).tracking(-0.8)
+            Text(subtitle).font(.subheadline)
         }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        .foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+        .padding(.trailing, 65).padding(22).frame(maxWidth: .infinity, minHeight: 148, alignment: .leading)
+        .background(alignment: .trailing) {
+            AgentMark(size: 190, color: .white.opacity(0.36)).rotationEffect(.degrees(19)).offset(x: 40)
+        }
+        .background(LinearGradient(colors: [AppTheme.blue, Color(red: 0.25, green: 0.25, blue: 0.96)], startPoint: .leading, endPoint: .trailing))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 
@@ -88,7 +95,7 @@ struct PrimaryButton: View {
                 if busy { ProgressView().tint(.white) }
                 else { Image(systemName: symbol) }
                 Spacer()
-            }.padding(.vertical, 18).background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 22))
+            }.padding(.vertical, 18).background(AppTheme.blue, in: RoundedRectangle(cornerRadius: 16))
         }.foregroundStyle(.white).disabled(busy)
     }
 }
@@ -98,7 +105,7 @@ struct ConnectionIndicator: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(model.state == .connected ? Color.green.opacity(0.8) : Color.orange).frame(width: 5, height: 5)
-            Text(model.demo ? "Aperçu interactif" : model.state == .connected ? "Connecté à Hermes" : model.state == .signInRequired ? "Connexion expirée" : model.state == .connecting ? "Reconnexion…" : "Hors ligne · brouillon conservé")
+            Text(model.demo ? "Interactive demo" : model.state == .connected ? "Connected to Hermes" : model.state == .signInRequired ? "Sign in again" : model.state == .connecting ? "Reconnecting…" : "Offline · Draft saved")
                 .font(.caption).foregroundStyle(.secondary)
         }.accessibilityElement(children: .combine)
     }

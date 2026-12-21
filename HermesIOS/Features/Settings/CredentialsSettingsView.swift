@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// « Clés et identifiants » — the desktop Keys page (tools, settings, custom keys) plus a voice
+/// « Clés et identifiants — the desktop Keys page (tools, settings, custom keys) plus a voice
 /// group that puts ElevenLabs first. Values live in the profile's .env on the server
 /// (`GET/PUT/DELETE /api/env`, hermes_cli/web_routers/config_env.py).
 struct CredentialsSettingsView: View {
@@ -45,14 +45,14 @@ struct CredentialsSettingsView: View {
 
     var body: some View {
         List {
-            AppSearchSection(text: $search, prompt: "Rechercher une clé")
+            AppSearchSection(text: $search, prompt: "Find a key")
             if app.demo { AccountsDemoNotice() }
             AccountsScopeSection(app: app, profile: $scope, note: Accounts.scopeNote(profileTitle))
             ToolFeedback(tools: store.tools)
             if !store.loaded && store.loading {
                 SkeletonRows(count: 5, avatar: false)
             } else if !search.isEmpty {
-                Section("Résultats") {
+                Section("Results") {
                     if searchResults.isEmpty { ContentUnavailableView.search(text: search) }
                     ForEach(searchResults) { credentialLink($0) }
                 }
@@ -60,31 +60,31 @@ struct CredentialsSettingsView: View {
                 voiceSection
                 Section {
                     NavigationLink { ProvidersSettingsView(app: app, profile: scope) } label: {
-                        row(symbol: "cpu", title: "Fournisseurs de modèles",
-                            detail: "\(providerRows.filter(\.isSet).count) clé(s) configurée(s) · comptes, clés et points de terminaison")
+                        row(symbol: "cpu", title: "Model providers",
+                            detail: "\(providerRows.filter(\.isSet).count) keys configured · Accounts, keys and endpoints")
                     }
-                } header: { Text("Fournisseurs LLM") }
-                credentialSection("Outils et recherche", rows(["tool"]), empty: "Rien configuré dans cette catégorie pour le moment.")
-                credentialSection("Réglages du serveur", rows(["setting", "messaging"]), empty: nil)
+                } header: { Text("LLM providers") }
+                credentialSection("Tools and search", rows(["tool"]), empty: "Nothing configured in this category at the moment.")
+                credentialSection("Server settings", rows(["setting", "messaging"]), empty: nil)
                 Section {
                     NavigationLink { MessagingSettingsView(app: app, profile: scope) } label: {
-                        row(symbol: "bubble.left.and.text.bubble.right", title: "Messagerie",
-                            detail: "Les jetons de Telegram, Discord, Slack… se gèrent avec leur plateforme")
+                        row(symbol: "bubble.left.and.text.bubble.right", title: "Messaging",
+                            detail: "Telegram's chips, Discord, Slack… manage with their platform")
                     }
                 }
                 Section {
                     ForEach(rows(["custom"])) { credentialLink($0) }
-                    Button { adding = true } label: { Label("Ajouter une clé personnalisée", systemImage: "plus") }
+                    Button { adding = true } label: { Label("Add Custom Key", systemImage: "plus") }
                         .disabled(app.demo)
-                } header: { Text("Clés personnalisées") } footer: {
-                    Text("Variables d’environnement arbitraires que Hermes ne reconnaît pas. Utilisez-les pour des skills, des serveurs MCP ou vos propres outils.")
+                } header: { Text("Custom Keys") } footer: {
+                    Text("Arbitrary environment variables that Hermes does not recognize. Use them for skills, MCP servers or your own tools.")
                 }
-                if !otherRows.isEmpty { credentialSection("Autres", otherRows, empty: nil) }
+                if !otherRows.isEmpty { credentialSection("Other", otherRows, empty: nil) }
                 Section {
-                    Toggle("Afficher les options avancées", isOn: $showAdvanced)
-                } footer: { Text("Les modifications sont enregistrées immédiatement. Les sessions actives récupèrent les nouvelles clés automatiquement.") }
+                    Toggle("Show Advanced Options", isOn: $showAdvanced)
+                } footer: { Text("Changes are saved immediately. Active sessions automatically recover the new keys.") }
             }
-        }.modernList().navigationTitle("Clés et identifiants").navigationBarTitleDisplayMode(.inline)
+        }.modernList().navigationTitle("Keys and credentials").navigationBarTitleDisplayMode(.inline)
             .task(id: scope) { await reload() }
             .refreshable { await reload() }
             .sheet(isPresented: $adding) {
@@ -104,27 +104,27 @@ struct CredentialsSettingsView: View {
                             .frame(width: 36, height: 36).background(AppTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
                         VStack(alignment: .leading, spacing: 3) {
                             Text("ElevenLabs").font(.headline)
-                            AccountsStatusLabel(set: eleven?.isSet == true, text: eleven?.status ?? "Non définie")
+                            AccountsStatusLabel(set: eleven?.isSet == true, text: eleven?.status ?? "Undefined")
                         }
                     }
-                    Text("Active la voix ElevenLabs en streaming (synthèse) et la transcription en temps réel Scribe. La clé reste sur votre serveur Hermes.")
+                    Text("Enables the voice ElevenLabs streaming (synthesis) and the transcription in real time Scribe. The key remains on your Hermes server.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.padding(.vertical, 6)
             }.accessibilityIdentifier("credential-elevenlabs")
             if eleven?.isSet == true, ttsProvider != "elevenlabs" || sttProvider != "elevenlabs" {
                 Button { voiceNotice = nil; offerVoice = true } label: {
-                    Label("Utiliser ElevenLabs pour la voix", systemImage: "speaker.wave.2")
+                    Label("Use ElevenLabs for voice", systemImage: "speaker.wave.2")
                 }.disabled(store.tools.busy || app.demo)
             }
             ForEach(voiceRows) { credentialLink($0) }
-        } header: { Text("Voix et audio") } footer: {
+        } header: { Text("Voice and audio") } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Synthèse vocale : \(providerName(ttsProvider, fallback: "par défaut")) · Transcription : \(providerName(sttProvider, fallback: "détection automatique"))")
+                Text("Voice Synthesis: \(providerName(ttsProvider, fallback: "default")) · Transcript: \(providerName(sttProvider, fallback: "auto-detect"))")
                 if let voiceNotice { Text(voiceNotice).foregroundStyle(AppTheme.accent) }
-                Text("OpenAI et xAI partagent la clé de leur fournisseur de modèles.")
+                Text("OpenAI and xAI share the key of their model provider.")
             }
         }
-        .appConfirm("Utiliser ElevenLabs pour la voix de « \(profileTitle) » ?", isPresented: $offerVoice) {
+        .appConfirm("Use ElevenLabs for the voice of \(profileTitle)?", isPresented: $offerVoice) {
             ForEach(Array(elevenFollowUp.actions.enumerated()), id: \.offset) { _, action in
                 Button(action.label) {
                     Task {
@@ -143,14 +143,14 @@ struct CredentialsSettingsView: View {
         let tools = store.tools
         let refresh: @MainActor () async -> Void = { await loadVoiceConfig() }
         return AccountsFollowUp(
-            title: "Faire d’ElevenLabs la voix de « \(profileTitle) » ?",
-            message: "Hermes utilisera ElevenLabs pour lire ses réponses. Vous pouvez aussi lui confier la transcription (Scribe). Ce choix est enregistré dans la configuration de cet agent.",
+            title: "Make ElevenLabs the voice of \(profileTitle)?",
+            message: "Hermes will use ElevenLabs to read his answers. You can also entrust him with the transcription (Scribe). This choice is recorded in the configuration of this agent.",
             actions: [
-                .init(label: "Voix (synthèse) seulement", done: "ElevenLabs est maintenant la voix de cet agent.") {
+                .init(label: "Voice", done: "ElevenLabs is now the voice of this agent.") {
                     _ = try await tools.request("/api/config", method: "PUT", body: ["config": ["tts": ["provider": "elevenlabs"]]])
                     await refresh()
                 },
-                .init(label: "Voix et transcription", done: "ElevenLabs gère maintenant la voix et la transcription.") {
+                .init(label: "Voice and transcription", done: "ElevenLabs now manages voice and transcription.") {
                     _ = try await tools.request("/api/config", method: "PUT",
                         body: ["config": ["tts": ["provider": "elevenlabs"], "stt": ["provider": "elevenlabs"]]])
                     await refresh()
@@ -192,7 +192,7 @@ struct CredentialsSettingsView: View {
     }
 
     private func providerName(_ value: String, fallback: String) -> String {
-        value.isEmpty ? fallback : (["elevenlabs": "ElevenLabs", "openai": "OpenAI", "edge": "Edge (gratuit)", "xai": "xAI", "mistral": "Mistral",
+        value.isEmpty ? fallback : (["elevenlabs": "ElevenLabs", "openai": "OpenAI", "edge": "Edge (free)", "xai": "xAI", "mistral": "Mistral",
                                      "groq": "Groq", "local": "Locale", "gemini": "Gemini", "minimax": "MiniMax", "deepinfra": "DeepInfra"][value] ?? value)
     }
 
@@ -213,7 +213,7 @@ struct CredentialsSettingsView: View {
     }
 }
 
-/// « Ajouter une clé personnalisée » — any valid env name, written like any other key.
+/// « Ajouter une clé personnalisée — any valid env name, written like any other key.
 private struct AccountsCustomKeySheet: View {
     let store: AccountsEnvStore
     let profileTitle: String
@@ -227,21 +227,21 @@ private struct AccountsCustomKeySheet: View {
                 Section {
                     TextField("p. ex. MY_SERVICE_API_KEY", text: $name).textInputAutocapitalization(.characters).autocorrectionDisabled()
                         .font(.body.monospaced())
-                } header: { Text("Nom de la variable") } footer: {
+                } header: { Text("Variable name") } footer: {
                     if !name.isEmpty && !valid {
-                        Text("Utilisez uniquement des lettres, des chiffres et des traits de soulignement (doit commencer par une lettre ou un trait de soulignement).")
+                        Text("Use only letters, numbers and emphasis strokes (must start with a letter or emphasis stroke).")
                             .foregroundStyle(AppTheme.accent)
                     }
                 }
                 Section {
-                    SecureField("Valeur", text: $value).textInputAutocapitalization(.never).autocorrectionDisabled()
-                } footer: { Text("Enregistrée dans le .env de « \(profileTitle) » sur le serveur, jamais sur cet iPhone.") }
+                    SecureField("Value", text: $value).textInputAutocapitalization(.never).autocorrectionDisabled()
+                } footer: { Text("Saved in .env of \(profileTitle) on the server, never on this iPhone.") }
                 ToolFeedback(tools: store.tools)
-            }.modernList().navigationTitle("Clé personnalisée").navigationBarTitleDisplayMode(.inline)
+            }.modernList().navigationTitle("Custom Key").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    AppToolbarItem(placement: .cancellationAction) { Button("Annuler") { value = ""; dismiss() } }
+                    AppToolbarItem(placement: .cancellationAction) { Button("Cancel") { value = ""; dismiss() } }
                     AppToolbarItem(placement: .confirmationAction) {
-                        Button("Ajouter") {
+                        Button("Add") {
                             Task { if await store.save(name, value: value) { value = ""; dismiss() } }
                         }.disabled(!valid || value.trimmingCharacters(in: .whitespaces).isEmpty || store.tools.busy)
                     }

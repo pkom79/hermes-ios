@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// What the person chose in the « + » panel.
+/// What the person chose in the « + panel.
 enum AttachChoice { case camera, photos, files }
 
 /// The composer's « + »: a small card that springs up just above the field, with three round choices. It lives in the
@@ -16,9 +16,9 @@ struct AttachPanel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            item("Appareil photo", symbol: "camera", enabled: cameraAvailable && remaining > 0, id: "attach-camera") { choose(.camera) }
+            item("Camera", symbol: "camera", enabled: cameraAvailable && remaining > 0, id: "attach-camera") { choose(.camera) }
             item("Photos", symbol: "photo.on.rectangle", enabled: remaining > 0, id: "attach-photos") { choose(.photos) }
-            item("Fichiers", symbol: "doc", enabled: remaining > 0, id: "attach-files") { choose(.files) }
+            item("Files", symbol: "doc", enabled: remaining > 0, id: "attach-files") { choose(.files) }
         }
         .padding(10)
         .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))

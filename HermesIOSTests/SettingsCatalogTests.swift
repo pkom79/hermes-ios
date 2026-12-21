@@ -75,7 +75,7 @@ final class SettingsCatalogTests: XCTestCase {
     }
 
     func testSearchIgnoresAccentsAndMatchesLabels() {
-        XCTAssertTrue(SettingsCatalog.matches("synthese vocale", key: "tts.provider", description: nil))
+        XCTAssertTrue(SettingsCatalog.matches("voíce synthésis", key: "tts.provider", description: nil))
         XCTAssertTrue(SettingsCatalog.matches("barge", key: "voice.barge_in", description: nil))
         XCTAssertFalse(SettingsCatalog.matches("telegram", key: "voice.barge_in", description: nil))
         XCTAssertNil(SettingsCatalog.description("browser.headless_x", schema: ["description": "Browser → Headless X"]))

@@ -17,7 +17,7 @@ enum FinanceFormat {
     private static func formatter(_ pattern: String) -> DateFormatter {
         let formatter = DateFormatter(); formatter.locale = Locale(identifier: "fr_CA"); formatter.dateFormat = pattern; return formatter
     }
-    private static let months = ["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"]
+    private static let months = ["janv", "Feb", "mars", "avr", "mai", "juin", "juil", "Aug.", "sept", "oct", "nov", "Dec"]
     static func shortMonth(_ id: String) -> String {
         guard id.count >= 7, let number = Int(id.dropFirst(5).prefix(2)), (1...12).contains(number) else { return id }
         return months[number - 1]
@@ -79,14 +79,14 @@ private struct Sparkline: View {
         let peak = max(months.map(\.estimatedRevenue).max() ?? 1, 1)
         Chart {
             ForEach(Array(months.enumerated()), id: \.offset) { index, month in
-                AreaMark(x: .value("Mois", index), y: .value("Revenu", month.estimatedRevenue))
+                AreaMark(x: .value("Month", index), y: .value("Income", month.estimatedRevenue))
                     .foregroundStyle(LinearGradient(colors: [FinancePalette.accent.opacity(0.30), FinancePalette.accent.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
-                LineMark(x: .value("Mois", index), y: .value("Revenu", month.estimatedRevenue))
+                LineMark(x: .value("Month", index), y: .value("Income", month.estimatedRevenue))
                     .foregroundStyle(FinancePalette.accent).lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round)).interpolationMethod(.monotone)
             }
             if let last = months.indices.last {
-                PointMark(x: .value("Mois", last), y: .value("Revenu", months[last].estimatedRevenue))
+                PointMark(x: .value("Month", last), y: .value("Income", months[last].estimatedRevenue))
                     .foregroundStyle(FinancePalette.accent).symbolSize(34)
             }
         }
@@ -103,7 +103,7 @@ private struct SmallFinance: View {
         VStack(alignment: .leading, spacing: 0) {
             Header(title: "Noriven", trailing: FinanceFormat.shortMonth(snapshot.finance.month))
             Spacer(minLength: 4)
-            Text("Revenu estimé").font(.caption2).foregroundStyle(.secondary)
+            Text("Estimated income").font(.caption2).foregroundStyle(.secondary)
             Text(WidgetMoney.whole(month.estimatedRevenue))
                 .font(.system(size: 34, weight: .bold, design: .rounded)).minimumScaleFactor(0.55).lineLimit(1).privacySensitive()
             Sparkline(months: snapshot.finance.months).frame(maxHeight: .infinity).padding(.vertical, 5)
@@ -131,12 +131,12 @@ private struct StatRow: View {
     var body: some View {
         let month = snapshot.finance.current
         HStack(spacing: 0) {
-            StatColumn(title: "Dépenses", value: WidgetMoney.whole(month.expenses))
+            StatColumn(title: "Expenses", value: WidgetMoney.whole(month.expenses))
             Divider().frame(height: 26)
             StatColumn(title: "Profit", value: WidgetMoney.whole(month.estimatedProfit), tint: profitColor(month.estimatedProfit)).padding(.leading, 12)
             if let mrr = snapshot.mrr {
                 Divider().frame(height: 26)
-                StatColumn(title: "MRR", value: WidgetMoney.whole(mrr.value), detail: "\(mrr.activeSubscriptions) abo. · \(FinanceFormat.shortDay(mrr.snapshotDate))").padding(.leading, 12)
+                StatColumn(title: "MRR", value: WidgetMoney.whole(mrr.value), detail: "\(mrr.activeSubscriptions) Abo. · \(FinanceFormat.shortDay(mrr.snapshotDate))").padding(.leading, 12)
             }
         }
     }
@@ -149,7 +149,7 @@ private struct RevenueBars: View {
         let peak = max(months.map(\.estimatedRevenue).max() ?? 1, 1)
         Chart {
             ForEach(Array(months.enumerated()), id: \.offset) { index, month in
-                BarMark(x: .value("Mois", FinanceFormat.initial(month.month) + "\u{200B}".repeated(index)), y: .value("Revenu", month.estimatedRevenue), width: .ratio(0.62))
+                BarMark(x: .value("Month", FinanceFormat.initial(month.month) + "\u{200B}".repeated(index)), y: .value("Income", month.estimatedRevenue), width: .ratio(0.62))
                     .foregroundStyle(index == months.count - 1 ? FinancePalette.accent : FinancePalette.accent.opacity(0.28))
                     .cornerRadius(4)
                     .annotation(position: .top, spacing: 2) {
@@ -172,13 +172,13 @@ private struct MediumFinance: View {
     var body: some View {
         let month = snapshot.finance.current
         VStack(alignment: .leading, spacing: 8) {
-            Header(title: "Noriven · \(snapshot.finance.label)", trailing: "revenus estimés")
+            Header(title: "Noriven · \(snapshot.finance.label)", trailing: "Estimated income")
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Revenu estimé").font(.caption2).foregroundStyle(.secondary)
+                    Text("Estimated income").font(.caption2).foregroundStyle(.secondary)
                     Text(WidgetMoney.whole(month.estimatedRevenue))
                         .font(.system(size: 38, weight: .bold, design: .rounded)).minimumScaleFactor(0.55).lineLimit(1).privacySensitive()
-                    Text("Mois dernier : \(WidgetMoney.whole(snapshot.finance.previous.estimatedRevenue))").font(.caption2).foregroundStyle(.secondary).privacySensitive()
+                    Text("Last month: \(WidgetMoney.whole(snapshot.finance.previous.estimatedRevenue))").font(.caption2).foregroundStyle(.secondary).privacySensitive()
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 RevenueBars(months: snapshot.finance.months).frame(maxWidth: .infinity)
             }
@@ -192,14 +192,14 @@ private struct LargeFinance: View {
     var body: some View {
         let month = snapshot.finance.current
         VStack(alignment: .leading, spacing: 12) {
-            Header(title: "Noriven · \(snapshot.finance.label)", trailing: "revenus estimés")
+            Header(title: "Noriven · \(snapshot.finance.label)", trailing: "Estimated income")
             HStack(alignment: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Revenu").font(.caption).foregroundStyle(.secondary)
+                    Text("Income").font(.caption).foregroundStyle(.secondary)
                     Text(WidgetMoney.whole(month.estimatedRevenue)).font(.system(size: 30, weight: .bold, design: .rounded)).minimumScaleFactor(0.55).lineLimit(1).privacySensitive()
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Dépenses").font(.caption).foregroundStyle(.secondary)
+                    Text("Expenses").font(.caption).foregroundStyle(.secondary)
                     Text(WidgetMoney.whole(month.expenses)).font(.system(size: 24, weight: .bold, design: .rounded)).foregroundStyle(FinancePalette.expense).minimumScaleFactor(0.55).lineLimit(1).privacySensitive()
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
@@ -209,13 +209,13 @@ private struct LargeFinance: View {
             }
             Chart {
                 ForEach(Array(snapshot.finance.months.enumerated()), id: \.offset) { _, entry in
-                    BarMark(x: .value("Mois", FinanceFormat.shortMonth(entry.month)), y: .value("Montant", entry.estimatedRevenue), width: .ratio(0.8))
-                        .position(by: .value("Type", "Revenu")).foregroundStyle(FinancePalette.accent).cornerRadius(3)
-                    BarMark(x: .value("Mois", FinanceFormat.shortMonth(entry.month)), y: .value("Montant", entry.expenses), width: .ratio(0.8))
-                        .position(by: .value("Type", "Dépenses")).foregroundStyle(FinancePalette.expense.opacity(0.55)).cornerRadius(3)
+                    BarMark(x: .value("Month", FinanceFormat.shortMonth(entry.month)), y: .value("Amount", entry.estimatedRevenue), width: .ratio(0.8))
+                        .position(by: .value("Type", "Income")).foregroundStyle(FinancePalette.accent).cornerRadius(3)
+                    BarMark(x: .value("Month", FinanceFormat.shortMonth(entry.month)), y: .value("Amount", entry.expenses), width: .ratio(0.8))
+                        .position(by: .value("Type", "Expenses")).foregroundStyle(FinancePalette.expense.opacity(0.55)).cornerRadius(3)
                 }
             }
-            .chartForegroundStyleScale(["Revenu": FinancePalette.accent, "Dépenses": FinancePalette.expense.opacity(0.55)])
+            .chartForegroundStyleScale(["Income": FinancePalette.accent, "Expenses": FinancePalette.expense.opacity(0.55)])
             .chartLegend(position: .top, alignment: .trailing, spacing: 6)
             .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in AxisGridLine().foregroundStyle(Color.secondary.opacity(0.18)); AxisValueLabel { if let number = value.as(Double.self) { Text(FinanceFormat.axis(number)).font(.system(size: 9)).foregroundStyle(Color.secondary) } } } }
             .chartXAxis { AxisMarks { value in AxisValueLabel { if let text = value.as(String.self) { Text(text).font(.system(size: 10)).foregroundStyle(Color.secondary) } } } }
@@ -223,12 +223,12 @@ private struct LargeFinance: View {
             .accessibilityHidden(true)
             HStack(spacing: 10) {
                 if let mrr = snapshot.mrr {
-                    InfoTile(title: "MRR", value: WidgetMoney.whole(mrr.value), detail: "\(mrr.activeSubscriptions) abonnés · au \(FinanceFormat.shortDay(mrr.snapshotDate))")
+                    InfoTile(title: "MRR", value: WidgetMoney.whole(mrr.value), detail: "\(mrr.activeSubscriptions) subscribers · to the \(FinanceFormat.shortDay(mrr.snapshotDate))")
                 }
                 if let projection = snapshot.projection?.monthTotal {
-                    InfoTile(title: "Projection du mois", value: WidgetMoney.whole(projection), detail: snapshot.projection?.twelveMonthTotal.map { "12 mois : \(WidgetMoney.whole($0))" })
+                    InfoTile(title: "Projection of the month", value: WidgetMoney.whole(projection), detail: snapshot.projection?.twelveMonthTotal.map { "12 months: \(WidgetMoney.whole($0))" })
                 } else {
-                    InfoTile(title: "Mois dernier", value: WidgetMoney.whole(snapshot.finance.previous.estimatedRevenue), detail: "profit \(WidgetMoney.whole(snapshot.finance.previous.estimatedProfit))")
+                    InfoTile(title: "Last month", value: WidgetMoney.whole(snapshot.finance.previous.estimatedRevenue), detail: "profit \(WidgetMoney.whole(snapshot.finance.previous.estimatedProfit))")
                 }
             }
         }

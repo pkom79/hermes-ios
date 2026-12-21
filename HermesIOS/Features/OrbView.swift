@@ -20,7 +20,7 @@ struct OrbView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var motion = OrbMotion()
 
-    private static let accentColor = Color(red: 0.81, green: 0.29, blue: 0.19)
+    private static let accentColor = Color(red: 0.15, green: 0.15, blue: 0.87)
 
     var body: some View {
         let animating = animated && !reduceMotion && scenePhase == .active && (phase != .idle || breathesWhenIdle)
@@ -45,8 +45,8 @@ struct OrbView: View {
         let silhouette = Path(ellipseIn: rect)
         let dark = colorScheme == .dark
         let accent = Self.accentColor
-        let warm = Color(red: 0.97, green: 0.66, blue: 0.43)
-        let deep = Color(red: 0.55, green: 0.21, blue: 0.17)
+        let warm = Color(red: 0.42, green: 0.69, blue: 1)
+        let deep = Color(red: 0.14, green: 0.12, blue: 0.55)
         let live = max(state.listening, state.speaking)
         let glow = 0.07 + 0.10 * live + 0.05 * state.energy
 
