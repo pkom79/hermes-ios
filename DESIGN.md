@@ -15,3 +15,5 @@ The microphone records an editable draft and never sends by itself. The waveform
 During dictation the composer swaps its input row for Cancel, a live monochrome waveform, elapsed time and a cobalt confirmation button. Preparing and transcribing stay inline with Cancel available. A checkmark confirms transcription into the draft. The waveform button starts a separate voice conversation. Reserve error colors for real failures.
 
 Start a side question from the plus menu in an open conversation. Show a horizontally scrolling Side chats row only for submitted questions belonging to the current chat. Each pill opens its own question in the side panel. The small dot means the reply is pending.
+
+Keep voice mode visually unchanged. Warm up speech services while listening. For standard calls without a custom voice, prefer iPhone speech for the default Edge route. Volume steps clear interruption evidence while playback continues. Require a nonempty, non-echo transcript before stopping a running server turn.

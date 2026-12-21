@@ -85,3 +85,15 @@ final class VoiceBargeInTests: XCTestCase {
         XCTAssertFalse(detector.triggered)
     }
 }
+
+extension VoiceBargeInTests {
+    func testVolumeButtonsResetInterruptionEvidenceWithoutDisablingLaterSpeech() {
+        var guardrail = VoiceVolumeGuard()
+        XCTAssertFalse(guardrail.suppressesBargeIn(volume: 0.5, now: 0))
+        XCTAssertTrue(guardrail.suppressesBargeIn(volume: 0.6, now: 1))
+        XCTAssertTrue(guardrail.suppressesBargeIn(volume: 0.7, now: 1.5))
+        XCTAssertTrue(guardrail.suppressesBargeIn(volume: 0.7, now: 2))
+        XCTAssertFalse(guardrail.suppressesBargeIn(volume: 0.7, now: 2.2))
+        XCTAssertTrue(guardrail.suppressesBargeIn(volume: 0.3, now: 3))
+    }
+}

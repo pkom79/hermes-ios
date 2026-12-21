@@ -61,3 +61,16 @@ struct VoiceBargeIn {
         return true
     }
 }
+
+/// A volume step can create a mechanical click and a sudden echo-level change.
+/// Discard only interruption evidence during the step. Never mute playback or end the call.
+struct VoiceVolumeGuard {
+    private var last: Float?
+    private var ignoreUntil = -Double.infinity
+
+    mutating func suppressesBargeIn(volume: Float, now: TimeInterval) -> Bool {
+        if let last, last != volume { ignoreUntil = now + 0.65 }
+        last = volume
+        return now < ignoreUntil
+    }
+}

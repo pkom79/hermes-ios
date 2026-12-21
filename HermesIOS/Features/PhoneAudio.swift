@@ -20,6 +20,13 @@ final class PhoneAudio {
     @ObservationIgnored private var fixtureMeter: Task<Void, Never>?
     #endif
 
+    var fixtureEnabled: Bool {
+        #if DEBUG
+        fixture
+        #else
+        false
+        #endif
+    }
     var mimeType: String { "audio/wav" }
     var recording: Bool {
         #if DEBUG
