@@ -628,3 +628,66 @@ extension ProtocolTests {
         XCTAssertEqual(SessionWire.parameters("ping", [:], authority: true, requestID: "a", sessionProfile: "team"), [:])
     }
 }
+
+extension ProtocolTests {
+    func testRunControlsAreFencedAndStandaloneRemainsCompatible() throws {
+        var t = Transcript()
+        t.apply(["type":"message.start","execution_generation":7,"payload":[:]])
+        XCTAssertEqual(try Transcript.control("s", generation:t.executionGeneration, authority:true),
+                       ["session_id":"s","execution_generation":7])
+        XCTAssertEqual(try Transcript.control("s", generation:t.executionGeneration, authority:true, text:"adjust"),
+                       ["session_id":"s","execution_generation":7,"text":"adjust"])
+        t.apply(["type":"message.complete","payload":["text":"done"]])
+        XCTAssertThrowsError(try Transcript.control("s", generation:t.executionGeneration, authority:true))
+        XCTAssertEqual(try Transcript.control("s", generation:nil, authority:false), ["session_id":"s"])
+        let queued = SessionWire.parameters("prompt.submit", ["queued":true,"session_id":"s","text":"next"],
+                                            authority:true,requestID:"q",sessionProfile:"team")
+        XCTAssertEqual(queued, ["queued":true,"session_id":"s","text":"next","submission_id":"q","profile":"team"])
+    }
+
+    func testApprovalIsVisibleAcrossReconnectAndOnlyMatchingSettlementClearsIt() {
+        var t = Transcript()
+        let approval: JSONValue = ["kind":"approval","execution_generation":9,"prompt_id":"a","choices":["once","deny"]]
+        t.apply(["type":"message.start","execution_generation":9,"payload":[:]])
+        t.apply(["type":"approval.request","payload":approval])
+        XCTAssertEqual(t.approval?["request_id"], "a")
+        XCTAssertFalse(t.isWaitingForResponse(at: .distantFuture))
+        let question: JSONValue = ["kind":"clarify","prompt_id":"b","execution_generation":9,"question":"Which?"]
+        t.recover(["running":true,"execution_generation":9,"prompts":[approval,question]],events:[],latestSequence:10)
+        XCTAssertEqual(t.approval?["choices"], ["once","deny"])
+        XCTAssertEqual(t.clarification?["questions"].array.first?["qid"], "b")
+        t.apply(["type":"approval.settled","payload":["prompt_id":"old"]])
+        XCTAssertNotNil(t.approval)
+        t.apply(["type":"approval.settled","payload":["prompt_id":"a"]])
+        XCTAssertNil(t.approval)
+        XCTAssertNotNil(t.clarification)
+        t.apply(["type":"clarify.settled","payload":["prompt_id":"b"]])
+        XCTAssertNil(t.clarification)
+    }
+
+    func testSideReplyDoesNotCompleteOrModifyMainTurn() {
+        var t = Transcript()
+        t.apply(["type":"message.start","execution_generation":4,"payload":[:]])
+        t.apply(["type":"message.delta","payload":["text":"Working"]])
+        t.apply(["type":"btw.complete","seq":5,"payload":["task_id":"b","text":"Side result"]])
+        XCTAssertEqual(t.sideReplies["b"],"Side result")
+        XCTAssertTrue(t.running)
+        XCTAssertEqual(t.executionGeneration,4)
+        XCTAssertEqual(t.messages.map(\.text), ["Working"])
+        XCTAssertEqual(t.lastSequence,5)
+    }
+}
+
+extension ProtocolTests {
+    func testQueueChangesReflectOnlyVisibleWaitingMessages() {
+        var t = Transcript()
+        t.apply(["type":"session.info","payload":["running":true, "execution_generation":11,"pending":[
+            ["status":"started","text":"running"], ["status":"queued","text":"later"],
+            ["status":"queued","text":"hidden","display_kind":"hidden"]]]])
+        XCTAssertEqual(t.queuedMessages, ["later"])
+        XCTAssertEqual(t.executionGeneration, 11)
+        t.apply(["type":"session.info","payload":["pending":[],"running":false,"execution_generation":11]])
+        XCTAssertTrue(t.queuedMessages.isEmpty)
+        XCTAssertNil(t.executionGeneration)
+    }
+}

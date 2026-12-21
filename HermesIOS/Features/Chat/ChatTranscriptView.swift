@@ -40,7 +40,7 @@ struct ChatTranscriptView: View {
                             // lazy stack keep this row once the message settles into the history, and
                             // a completed turn recovered in one batch would stay at its first token.
                             if let live { MessageView(message: live, agent: agent, profileName: model.profile).equatable().id("live:" + live.id) }
-                            if let activity = transcript.activity, transcript.running {
+                            if let activity = transcript.activity, transcript.running, transcript.approval == nil, transcript.clarification == nil, transcript.credential == nil {
                                 ActivityRow(
                                     title: activityTitle(activity, steps: transcript.toolSteps),
                                     sending: model.sending,
@@ -212,7 +212,7 @@ private struct ToolActivityView: View, Equatable {
             Button { toggle() } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "wrench.and.screwdriver")
-                    Text("\(steps.count) outil\(steps.count > 1 ? "s" : "") used\(steps.count > 1 ? "s" : "")")
+                    Text("\(steps.count) tool\(steps.count == 1 ? "" : "s") used")
                     Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption2)
                 }.font(.caption).foregroundStyle(.secondary).frame(minHeight: 44)
             }.buttonStyle(.plain).accessibilityLabel("Tool activity")
