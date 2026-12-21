@@ -98,9 +98,14 @@ public enum Wire {
 /// The shared gateway advertises session_authority in gateway.ready. Standalone
 /// servers use the original session contract and reject some newer fields.
 enum SessionWire {
-    static func parameters(_ method: String, _ params: JSONValue, authority: Bool, requestID: String) -> JSONValue {
+    static func parameters(_ method: String, _ params: JSONValue, authority: Bool, requestID: String, sessionProfile: String? = nil) -> JSONValue {
         guard authority else { return params }
-        var body = params.object
+        guard case .object(var body) = params else { return params }
+        // The shared gateway resolves a runtime ID within its owning profile.
+        // Standalone handlers reject this extra field on session-bound calls.
+        if let sessionProfile, !sessionProfile.isEmpty, body["profile"] == nil, body["session_id"] != nil {
+            body["profile"] = .string(sessionProfile)
+        }
         switch method {
         case "session.create", "session.resume":
             body.removeValue(forKey: "close_on_disconnect")
@@ -110,7 +115,7 @@ enum SessionWire {
             if body["submission_id"] == nil && body["input_id"] == nil {
                 body["submission_id"] = .string(requestID)
             }
-        default: return params
+        default: break
         }
         return .object(body)
     }

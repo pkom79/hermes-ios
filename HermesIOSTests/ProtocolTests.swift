@@ -612,3 +612,19 @@ extension ProtocolTests {
         XCTAssertTrue(transcript.messages.isEmpty)
     }
 }
+
+extension ProtocolTests {
+    func testSharedSessionCallsKeepTheirOwningProfile() {
+        let params: JSONValue = ["session_id": "s", "last_seen": 0]
+        for method in ["session.events.since", "session.history", "session.interrupt", "approval.respond", "file.attach", "command.dispatch"] {
+            let routed = SessionWire.parameters(method, params, authority: true, requestID: "a", sessionProfile: "team")
+            XCTAssertEqual(routed, ["session_id": "s", "last_seen": 0, "profile": "team"])
+            XCTAssertEqual(SessionWire.parameters(method, params, authority: false, requestID: "a", sessionProfile: "team"), params)
+        }
+        let prompt = VoiceLiveProtocol.prompt(runtime: "s", text: "hello", context: nil)
+        let sent = SessionWire.parameters("prompt.submit", prompt, authority: true, requestID: "b", sessionProfile: "team")
+        XCTAssertEqual(sent, ["session_id": "s", "text": "hello", "submission_id": "b", "profile": "team"])
+        XCTAssertEqual(SessionWire.parameters("prompt.submit", sent, authority: true, requestID: "c", sessionProfile: "other"), sent)
+        XCTAssertEqual(SessionWire.parameters("ping", [:], authority: true, requestID: "a", sessionProfile: "team"), [:])
+    }
+}

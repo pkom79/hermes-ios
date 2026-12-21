@@ -673,7 +673,7 @@ final class AppModel {
                 guard hasBotProtocol else { throw RPCFailure("Update Hermes to use the native Bot Mode.") }
                 let created = try await socket.call("session.create", ["close_on_disconnect": false, "profile": .string(bot.name), "title": "Bot Chat", "hidden": true, "follow_profile_config": true])
                 do {
-                    _ = try await socket.call("session.title", ["session_id": created["session_id"], "title": "Bot Chat"])
+                    _ = try await socket.call("session.title", ["session_id": created["session_id"], "title": "Bot Chat"], sessionProfile: bot.name)
                     canonical = ["id": created["stored_session_id"], "title": "Bot Chat"]
                 } catch {
                     // A second client may have won the canonical-title race. Adopt only a proven winner.
@@ -736,7 +736,7 @@ final class AppModel {
         let stored = response["session_key"].string.isEmpty ? response["stored_session_id"].string : response["session_key"].string
         if !stored.isEmpty { selected?.storedID = stored }
         selected?.epoch = socket.epoch
-        let replay = try await socket.call("session.events.since", ["session_id": .string(runtime), "last_seen": .number(Double(canReplay && runtime == chat.runtimeID ? sequence : 0))], timeout: 40)
+        let replay = try await socket.call("session.events.since", ["session_id": .string(runtime), "last_seen": .number(Double(canReplay && runtime == chat.runtimeID ? sequence : 0))], sessionProfile: chat.profile, timeout: 40)
         try validate()
         if canReplay && runtime == chat.runtimeID && !replay["truncated"].bool && !heldOverflow && replay["epoch"].string == socket.epoch {
             let events = held.drain(replayed: replay["events"].array, after: transcript.lastSequence, session: runtime)
@@ -749,7 +749,7 @@ final class AppModel {
             try validate()
             // Reuse the first replay when the same response already carried the full snapshot.
             let fresh = response["messages_omitted"].bool
-                ? try await socket.call("session.events.since", ["session_id": .string(runtime), "last_seen": 0], timeout: 40)
+                ? try await socket.call("session.events.since", ["session_id": .string(runtime), "last_seen": 0], sessionProfile: chat.profile, timeout: 40)
                 : replay
             try validate()
             let events = held.drain(replayed: fresh["events"].array, after: 0, session: runtime)
@@ -872,9 +872,9 @@ final class AppModel {
             var current = command
             var result: JSONValue = .null
             for _ in 0..<4 {
-                do { result = try await socket.call("command.dispatch", ["session_id": .string(runtime), "name": .string(current.name), "arg": .string(current.argument)], timeout: 120) }
+                do { result = try await socket.call("command.dispatch", ["session_id": .string(runtime), "name": .string(current.name), "arg": .string(current.argument)], sessionProfile: chat.profile, timeout: 120) }
                 catch let error as RPCFailure where error.code == 4018 {
-                    result = try await socket.call("slash.exec", ["session_id": .string(runtime), "command": .string(current.text)], timeout: 120)
+                    result = try await socket.call("slash.exec", ["session_id": .string(runtime), "command": .string(current.text)], sessionProfile: chat.profile, timeout: 120)
                 }
                 try validate()
                 if result["type"].string != "alias" { break }
@@ -895,7 +895,7 @@ final class AppModel {
         }
         // A timed-out image attach has a known path: detach it before any new turn.
         for path in imageCleanup[runtime] ?? [] {
-            _ = try await socket.call("image.detach", ["session_id": .string(runtime), "path": .string(path)])
+            _ = try await socket.call("image.detach", ["session_id": .string(runtime), "path": .string(path)], sessionProfile: chat.profile)
             try validate()
         }
         imageCleanup[runtime] = nil
@@ -909,7 +909,7 @@ final class AppModel {
                     let mime = item.mimeType
                     let dataURL = await Task.detached(priority: .userInitiated) { "data:\(mime);base64,\(data.base64EncodedString())" }.value
                     try validate()
-                    let result = try await socket.call("file.attach", ["session_id": .string(runtime), "name": .string(item.name), "data_url": .string(dataURL)], timeout: 90)
+                    let result = try await socket.call("file.attach", ["session_id": .string(runtime), "name": .string(item.name), "data_url": .string(dataURL)], sessionProfile: chat.profile, timeout: 90)
                     try validate()
                     guard result["attached"].bool, !result["path"].string.isEmpty else { throw RPCFailure("Hermes did not accept the file.") }
                     item.remotePath = result["path"].string; item.remoteReference = result["ref_text"].string; item.runtimeID = runtime
@@ -926,7 +926,7 @@ final class AppModel {
                 try validate()
                 // Hermes accepts file URLs; percent encoding also preserves spaces and quotes.
                 let quoted = URL(fileURLWithPath: path).absoluteString
-                _ = try await socket.call("image.attach", ["session_id": .string(runtime), "path": .string(quoted)])
+                _ = try await socket.call("image.attach", ["session_id": .string(runtime), "path": .string(quoted)], sessionProfile: chat.profile)
                 try validate()
             }
         } catch {
@@ -945,7 +945,7 @@ final class AppModel {
         await persistNow()
         do {
             try validate()
-            _ = try await socket.call("prompt.submit", VoiceLiveProtocol.prompt(runtime: runtime, text: prompt, context: liveContext, voiceTurn: voiceTurn, interrupted: interrupted))
+            _ = try await socket.call("prompt.submit", VoiceLiveProtocol.prompt(runtime: runtime, text: prompt, context: liveContext, voiceTurn: voiceTurn, interrupted: interrupted), sessionProfile: chat.profile)
             imageCleanup[runtime] = nil
             try validate()
             if let i = transcript.messages.firstIndex(where: { $0.id == optimistic.id }) { transcript.messages[i].delivery = .confirmed }
@@ -989,14 +989,14 @@ final class AppModel {
 
     func interrupt() async {
         guard let selected, let socket else { return }
-        do { _ = try await socket.call("session.interrupt", ["session_id": .string(selected.runtimeID)]) }
+        do { _ = try await socket.call("session.interrupt", ["session_id": .string(selected.runtimeID)], sessionProfile: selected.profile) }
         catch { chatError = error.localizedDescription }
     }
 
     func interruptVoice(connectionID: UUID?, profile expected: String, runtimeID: String) async throws {
         guard activeConnection?.id == connectionID, profile == expected,
               selected?.runtimeID == runtimeID, state == .connected, let socket else { throw CancellationError() }
-        _ = try await socket.call("session.interrupt", ["session_id": .string(runtimeID)], timeout: 10)
+        _ = try await socket.call("session.interrupt", ["session_id": .string(runtimeID)], sessionProfile: expected, timeout: 10)
         try Task.checkCancellation()
         guard activeConnection?.id == connectionID, profile == expected, selected?.runtimeID == runtimeID else { throw CancellationError() }
     }
@@ -1020,7 +1020,7 @@ final class AppModel {
             if !request["rpc_id"].isNull { try await socket.answerRequest(request["rpc_id"].string, result: ["choice": .string(choice)]) }
             else {
                 // Queue entry restored from `session.resume`: `resolved` is the number of entries settled.
-                let result = try await socket.call("approval.respond", ["session_id": .string(selected.runtimeID), "request_id": request["request_id"], "choice": .string(choice)])
+                let result = try await socket.call("approval.respond", ["session_id": .string(selected.runtimeID), "request_id": request["request_id"], "choice": .string(choice)], sessionProfile: selected.profile)
                 guard result["resolved"].int > 0 || result["resolved"].bool else {
                     if generation == selectionGeneration, transcript.approval?["request_id"] == request["request_id"] { transcript.approval = nil }
                     throw RPCFailure("This demand is no longer active.")
@@ -1270,7 +1270,7 @@ final class AppModel {
         let generation = selectionGeneration
         let sequence = transcript.lastSequence
         do {
-            let history = try await socket.call("session.history", ["session_id": .string(chat.runtimeID)])
+            let history = try await socket.call("session.history", ["session_id": .string(chat.runtimeID)], sessionProfile: chat.profile)
             guard generation == selectionGeneration, sequence == transcript.lastSequence, !transcript.running, !sending else { return }
             transcript.hydrate(history)
             scheduleSave()
