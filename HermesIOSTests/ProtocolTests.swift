@@ -542,3 +542,29 @@ extension ProtocolTests {
     }
 
 }
+
+extension ProtocolTests {
+    func testAvatarIdentityUsesProfileKeyNotSharedDisplayName() throws {
+        let rows: [JSONValue] = [
+            ["name": "one", "display_name": "Sam", "has_avatar": true],
+            ["name": "two", "display_name": "Sam", "has_avatar": false]
+        ]
+        let agents = rows.map(AgentProfile.init)
+        XCTAssertEqual(agents.map(\.name), ["one", "two"])
+        XCTAssertEqual(agents.map(\.hasAvatar), [true, false])
+        let old = try JSONEncoder().encode(agents[0])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: old) as? [String: Any])
+        json.removeValue(forKey: "hasAvatar")
+        let legacy = try JSONDecoder().decode(AgentProfile.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(legacy.name, "one")
+        XCTAssertNil(legacy.hasAvatar)
+    }
+
+    func testAvatarDataUsesOnlyEmbeddedImagesFromFoundAssets() {
+        XCTAssertEqual(AgentProfile.avatarBytes(["found": true, "data": "data:image/png;base64,AQID"]), Data([1, 2, 3]))
+        XCTAssertNil(AgentProfile.avatarBytes(["found": false, "data": "data:image/png;base64,AQID"]))
+        for invalid in ["", "https://example.org/avatar.png", "data:text/plain;base64,AQID", "data:image/png;base64,!", "data:image/png;base64,"] {
+            XCTAssertNil(AgentProfile.avatarBytes(["found": true, "data": .string(invalid)]))
+        }
+    }
+}

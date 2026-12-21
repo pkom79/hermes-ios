@@ -55,12 +55,17 @@ struct WorkspaceBanner: View {
 }
 
 struct AgentAvatar: View {
+    @Environment(AppModel.self) private var model
     let name: String
     var size: CGFloat = 48
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.34).fill(AppTheme.color(name).opacity(0.12))
-            if name == "default" { AgentMark(size: size * 0.54) }
+            if let image = model.avatars[name] {
+                Image(uiImage: image).resizable().scaledToFit()
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+            } else if name == "default" { AgentMark(size: size * 0.64) }
             else {
                 Image(systemName: name == "research" ? "sparkle.magnifyingglass" : name == "studio" ? "pencil.and.outline" : "sparkle")
                     .font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(AppTheme.color(name))

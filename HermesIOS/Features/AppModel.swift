@@ -3,6 +3,8 @@ import Network
 import Observation
 @preconcurrency import UserNotifications
 import WidgetKit
+import UIKit
+import ImageIO
 
 struct CachedWorkspace: Codable, Sendable {
     var profiles: [AgentProfile] = []
@@ -159,6 +161,92 @@ final class AppModel {
     @ObservationIgnored private var http: HermesHTTP?
     @ObservationIgnored private var socket: HermesSocket?
     @ObservationIgnored private var workspace = CachedWorkspace()
+    private(set) var avatars: [String: UIImage] = [:]
+    @ObservationIgnored private var avatarTask: Task<Void, Never>?
+    @ObservationIgnored private var avatarRevision = UUID()
+    @ObservationIgnored private var avatarRequest: (socket: HermesSocket, names: Set<String>)?
+    @ObservationIgnored private var avatarsChanged = false
+    @ObservationIgnored private var avatarData: [String: Data] = [:]
+    @ObservationIgnored private var loadedAvatars: Set<String> = []
+
+    private func resetAvatars() {
+        avatarTask?.cancel()
+        avatarTask = nil
+        avatarRequest = nil
+        avatarsChanged = false
+        avatarRevision = UUID()
+        loadedAvatars = []
+        avatarData = [:]
+        avatars = [:]
+    }
+
+    // Downsample off the UI thread to the largest avatar size at 3x.
+    nonisolated private static func thumbnail(_ asset: JSONValue) -> Data? {
+        guard let bytes = AgentProfile.avatarBytes(asset),
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                      kCGImageSourceCreateThumbnailWithTransform: true,
+                                      kCGImageSourceThumbnailMaxPixelSize: 156]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image).pngData()
+    }
+
+    func reloadAvatars() async {
+        guard !demo, state == .connected else { return }
+        avatarRequest = nil
+        loadedAvatars.removeAll()
+        do { try await refreshProfiles(); await avatarTask?.value }
+        catch { if !Task.isCancelled { toast = "Could not refresh agents." } }
+    }
+
+    private func syncAvatars() {
+        guard let socket, let id = activeConnection?.id, !demo else { return }
+        let names = profiles.filter { $0.hasAvatar == true }.map(\.name)
+        let wanted = Set(names)
+        if avatarRequest?.socket === socket, avatarRequest?.names == wanted { return }
+        avatarTask?.cancel()
+        avatarRequest = nil
+        let removed = Set(avatarData.keys).subtracting(wanted)
+        if !removed.isEmpty { avatarsChanged = true }
+        for name in removed { avatars[name] = nil; avatarData[name] = nil }
+        loadedAvatars.formIntersection(wanted)
+        guard avatarsChanged || !wanted.isSubset(of: loadedAvatars) else { return }
+        avatarRequest = (socket, wanted)
+        let revision = UUID()
+        avatarRevision = revision
+        let key = id.uuidString + "-avatars"
+        avatarTask = Task { [weak self] in
+            guard let self else { return }
+            // Serialize image requests so large source files never flood the chat socket.
+            defer { if avatarRevision == revision { avatarRequest = nil } }
+            for name in names where !loadedAvatars.contains(name) {
+                guard !Task.isCancelled, self.socket === socket, avatarRevision == revision else { return }
+                do {
+                    let result = try await socket.call("profiles.get_asset", ["name": .string(name), "asset": "avatar"])
+                    let bytes = await Task.detached(priority: .utility) { Self.thumbnail(result) }.value
+                    guard !Task.isCancelled, self.socket === socket, avatarRevision == revision else { return }
+                    if let bytes, let image = UIImage(data: bytes) {
+                        if avatarData[name] != bytes {
+                            avatars[name] = image
+                            avatarData[name] = bytes
+                            avatarsChanged = true
+                        }
+                        loadedAvatars.insert(name)
+                    } else if case .bool(false) = result["found"] {
+                        avatars[name] = nil
+                        avatarData[name] = nil
+                        avatarsChanged = true
+                    }
+                } catch { if Task.isCancelled || self.socket !== socket { return } }
+            }
+            if avatarsChanged, avatarRevision == revision {
+                do {
+                    try await cache.save(avatarData, key: key)
+                    if avatarRevision == revision { avatarsChanged = false }
+                } catch { /* Keep the images in memory and retry on the next roster update. */ }
+            }
+        }
+    }
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var suspendTask: Task<Void, Never>?
@@ -351,6 +439,7 @@ final class AppModel {
         toolCache = [:]; dirtyChats = []; chatFingerprints = [:]
         connectionGeneration = UUID(); selectionGeneration = UUID()
         let generation = connectionGeneration
+        resetAvatars()
         activeConnection = connection; demo = false; state = .connecting; routines = []
         let ordered = [connection] + connections.filter { $0.id != connection.id }
         if ordered != connections { connections = ordered; try? await cache.save(connections, key: "connections") }
@@ -358,6 +447,10 @@ final class AppModel {
         opening = false; sending = false; buffering = false; held = ReplayBuffer(); streamEvents = []
         let restored = await cache.read(CachedWorkspace.self, key: connection.id.uuidString) ?? CachedWorkspace()
         guard generation == connectionGeneration else { return }
+        let images = await cache.read([String: Data].self, key: connection.id.uuidString + "-avatars") ?? [:]
+        guard generation == connectionGeneration else { return }
+        avatarData = images
+        avatars = images.compactMapValues { UIImage(data: $0) }
         workspace = restored
         if restored.migratedChats { dirtyChats = Set(restored.chats.keys) }
         conversationActivity = restored.activity ?? ConversationActivity()
@@ -508,6 +601,7 @@ final class AppModel {
         guard generation == connectionGeneration, self.socket === socket else { return }
         guard case .array = result["profiles"] else { throw RPCFailure("Hermes returned a list of invalid profiles.") }
         profiles = result["profiles"].array.map(AgentProfile.init)
+        syncAvatars()
         let canonical = result["profiles"].array.compactMap { row -> Conversation? in
             let session = row["canonical_session"]
             guard !session["id"].string.isEmpty else { return nil }
@@ -1348,6 +1442,7 @@ final class AppModel {
             saveTask?.cancel(); saveTask = nil; reconnectTask?.cancel(); reconnectTask = nil
             socket?.close(); http?.invalidate(); http = nil; socket = nil
             connectionGeneration = UUID(); selectionGeneration = UUID()
+            resetAvatars()
             activeConnection = nil; selected = nil; profiles = []; sessions = []; draft = ""
             transcript = Transcript(); workspace = CachedWorkspace(); historyIndex = ConversationIndex(); attachmentDrafts = [:]; state = .offline
             conversationActivity = ConversationActivity(); botConversations = [:]; chatError = nil; toast = nil
@@ -1355,12 +1450,14 @@ final class AppModel {
         Keychain.delete(connection.id.uuidString)
         NotificationKeyStore.remove(for: connection.id)
         connections.removeAll { $0.id == connection.id }
+        try? await cache.remove(connection.id.uuidString + "-avatars")
         await cache.removeChats(connection: connection.id.uuidString)
         do { try await cache.remove(connection.id.uuidString); try await cache.remove(connection.id.uuidString + "-groups"); try await cache.save(connections, key: "connections") }
         catch { notice = error.localizedDescription }
     }
 
     func loadDemo() {
+        resetAvatars()
         demo = true; state = .connected; hasBotProtocol = true
         profiles = [
             ["name": "default", "display_name": "Hermes", "description": "Your everyday assistant.", "model": "Hermes 4", "skill_count": 12],

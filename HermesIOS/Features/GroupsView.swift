@@ -156,11 +156,13 @@ private struct GroupEditor: View {
         NavigationStack {
             Form {
                 TextField("Name of group", text: $name)
-                Section("2 to 6 officers") {
+                Section("2 to 6 agents") {
                     ForEach(model.app.profiles) { agent in
-                        Toggle(agent.title, isOn: Binding(get: { members.contains(agent.name) }, set: { enabled in
+                        Toggle(isOn: Binding(get: { members.contains(agent.name) }, set: { enabled in
                             if enabled { members.insert(agent.name) } else { members.remove(agent.name) }
-                        }))
+                        })) {
+                            HStack { AgentAvatar(name: agent.name, size: 32); Text(agent.title) }
+                        }
                     }
                 }
                 if let error { Text(error).foregroundStyle(AppTheme.accent) }
@@ -201,7 +203,7 @@ private struct GroupChatView: View {
                 ForEach(model.data.events[id] ?? [], id: \.["event_id"].string) { event in
                     if ["message.user", "message.member"].contains(event["kind"].string) {
                         let member = room["members"].array.first { $0["member_id"] == event["actor"]["id"] }
-                        MessageView(message: .init(id: event["event_id"].string, role: event["kind"].string == "message.user" ? "user" : "assistant", text: event["payload"]["text"].string), agent: member?["display_name"].string ?? event["actor"]["id"].string)
+                        MessageView(message: .init(id: event["event_id"].string, role: event["kind"].string == "message.user" ? "user" : "assistant", text: event["payload"]["text"].string), agent: member?["display_name"].string ?? event["actor"]["id"].string, profileName: member?["profile"].string ?? event["actor"]["id"].string)
                     } else if event["kind"].string == "room.status" {
                         Text(event["payload"]["status"].string).font(.caption).foregroundStyle(.secondary)
                     }

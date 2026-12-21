@@ -79,7 +79,7 @@ struct ChatHeader: View, Equatable {
     private var agentCapsule: some View {
         Button { Haptics.select(); switchAgent() } label: {
             HStack(spacing: 9) {
-                AgentMark(size: 32)
+                AgentAvatar(name: agentName, size: 32)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(agentTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
                     if showsConnection {
