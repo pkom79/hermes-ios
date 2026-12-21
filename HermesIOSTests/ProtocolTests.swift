@@ -579,3 +579,36 @@ extension ProtocolTests {
         }
     }
 }
+
+extension ProtocolTests {
+    func testSharedSessionWireAndStandaloneCompatibility() {
+        let start: JSONValue = ["profile": "agent", "close_on_disconnect": false, "title": "Bot Chat", "hidden": true]
+        XCTAssertEqual(SessionWire.parameters("session.create", start, authority: false, requestID: "a"), start)
+        let create = SessionWire.parameters("session.create", start, authority: true, requestID: "a")
+        XCTAssertEqual(create, ["profile": "agent", "source": "gui", "title": "Bot Chat", "hidden": true])
+        let resume: JSONValue = ["profile": "agent", "session_id": "s", "close_on_disconnect": false, "omit_messages": false]
+        XCTAssertEqual(SessionWire.parameters("session.resume", resume, authority: true, requestID: "b"),
+                       ["profile": "agent", "session_id": "s", "omit_messages": false, "display_projection": true])
+        let lookup: JSONValue = ["title": "Bot Chat", "include_hidden": true]
+        XCTAssertEqual(SessionWire.parameters("session.list", lookup, authority: true, requestID: "c"), lookup)
+    }
+
+    func testSharedPromptGetsOneStableSubmissionID() {
+        let prompt = VoiceLiveProtocol.prompt(runtime: "s", text: "Hello", context: nil)
+        let body = SessionWire.parameters("prompt.submit", prompt, authority: true, requestID: "one")
+        XCTAssertEqual(body, ["session_id": "s", "text": "Hello", "submission_id": "one"])
+        XCTAssertEqual(SessionWire.parameters("prompt.submit", body, authority: true, requestID: "two"), body)
+        XCTAssertEqual(SessionWire.parameters("prompt.submit", prompt, authority: false, requestID: "one"), prompt)
+    }
+
+    func testReopeningSharedChatUsesDisplayRowsAndNeverRawModelInputs() {
+        var transcript = Transcript()
+        let snapshot: JSONValue = ["messages": [["role": "user", "content": "internal"]],
+            "display_messages": [["role": "user", "text": "Hello"], ["role": "assistant", "text": "Received"]], "running": false]
+        transcript.recover(snapshot, events: [], latestSequence: 0)
+        XCTAssertEqual(transcript.messages.map(\.text), ["Hello", "Received"])
+        XCTAssertEqual(transcript.messages.map(\.role), ["user", "assistant"])
+        transcript.hydrate(["messages": [["role": "user", "text": "hidden"]], "display_messages": []])
+        XCTAssertTrue(transcript.messages.isEmpty)
+    }
+}

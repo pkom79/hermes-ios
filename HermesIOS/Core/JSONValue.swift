@@ -94,3 +94,24 @@ public enum Wire {
 
     public static func frames(_ data: Data) -> [JSONValue] { frames(String(decoding: data, as: UTF8.self)) }
 }
+
+/// The shared gateway advertises session_authority in gateway.ready. Standalone
+/// servers use the original session contract and reject some newer fields.
+enum SessionWire {
+    static func parameters(_ method: String, _ params: JSONValue, authority: Bool, requestID: String) -> JSONValue {
+        guard authority else { return params }
+        var body = params.object
+        switch method {
+        case "session.create", "session.resume":
+            body.removeValue(forKey: "close_on_disconnect")
+            if method == "session.create", body["source"] == nil { body["source"] = "gui" }
+            if method == "session.resume" { body["display_projection"] = true }
+        case "prompt.submit":
+            if body["submission_id"] == nil && body["input_id"] == nil {
+                body["submission_id"] = .string(requestID)
+            }
+        default: return params
+        }
+        return .object(body)
+    }
+}

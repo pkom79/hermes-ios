@@ -156,7 +156,9 @@ public struct Transcript: Sendable {
             cursor[key] = position
             return position < list.count ? list[position] : nil
         }
-        for row in payload["messages"].array {
+        // Shared sessions carry raw model content and a separate user-facing projection.
+        let rows = payload["display_messages"].isNull ? payload["messages"] : payload["display_messages"]
+        for row in rows.array {
             let role = row["role"].string
             guard ["user", "assistant"].contains(role), row["display_kind"].string != "hidden" else { continue }
             let text = row["text"].string
