@@ -78,7 +78,7 @@ public struct RPCFailure: Error, LocalizedError, Sendable {
         (4000...4999).contains(code) || [401, 403, 5070, 5071, 5072, -32601, -32602].contains(code)
     }
     public var retryableSessionResume: Bool { code == 4007 || code == 4009 }
-    public static let ownershipMessage = "Ce fil est encore ouvert dans une autre interface Hermes. Votre message n’a pas été envoyé et votre brouillon est conservé. Fermez ce fil dans l’interface qui le détient, puis réessayez ici. Vous pouvez aussi continuer dans un nouveau fil avec ce brouillon."
+    public static let ownershipMessage = "This thread is still open in another Hermes interface. Your message has not been sent and your draft is kept. Close this thread in the interface that holds it, then try again here. You can also continue in a new thread with this draft."
     public var errorDescription: String? { message }
 }
 

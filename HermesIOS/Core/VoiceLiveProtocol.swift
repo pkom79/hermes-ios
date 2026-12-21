@@ -163,7 +163,7 @@ struct VoiceLiveProgress {
                        running: Bool, receivedReply: Bool, tools: [Transcript.ToolStep]) -> String? {
         hasReply = hasReply || receivedReply
         guard running, !hasReply, spoken.count < 3, now - lastSpeechAt >= 2 else { return nil }
-        let acknowledgement = "Je m’en occupe."
+        let acknowledgement = "I'll take care of it."
         if lastUpdateAt == nil, lastOutputAt < startedAt - 2, now - startedAt >= 2 {
             return emit(acknowledgement, at: now)
         }
@@ -176,7 +176,7 @@ struct VoiceLiveProgress {
                 return emit(message, at: now)
             }
         }
-        let waiting = "Je travaille encore sur votre demande."
+        let waiting = "I'm still working on your request."
         guard !spoken.contains(waiting) else { return nil }
         return emit(waiting, at: now)
     }
@@ -188,11 +188,11 @@ struct VoiceLiveProgress {
 
     private static func description(_ tool: String) -> String? {
         switch tool {
-        case "web_search": "Je recherche les informations sur le web."
-        case "web_extract", "browse": "Je consulte les informations sur le web."
-        case "read_file": "Je consulte les fichiers nécessaires."
-        case "write_file", "patch": "La modification des fichiers est en cours."
-        case "terminal": "Une commande est en cours d’exécution."
+        case "web_search": "I'm looking for information on the web."
+        case "web_extract", "browse": "I'm looking at the information on the web."
+        case "read_file": "I'm looking at the necessary files."
+        case "write_file", "patch": "File modification is underway."
+        case "terminal": "I'm running a command."
         default: nil
         }
     }
@@ -213,7 +213,7 @@ struct VoiceLiveReceipts {
     mutating func receive(_ event: JSONValue) {
         let id = event["client_event_id"].string
         if event["type"].string == "error" {
-            failure = "GPT-Live n’a pas confirmé la transmission. La réponse d’Hermès reste disponible dans le chat."
+            failure = "GPT-Live did not confirm the transmission. Hermes' response remains available in the chat."
         } else if let item = pending[id], event["type"].string == item.expected {
             pending.removeValue(forKey: id)
         }
@@ -221,7 +221,7 @@ struct VoiceLiveReceipts {
     func check(now: Double) throws {
         if let failure { throw RPCFailure(failure) }
         if pending.values.contains(where: { now - $0.sentAt >= 30 }) {
-            throw RPCFailure("GPT-Live ne confirme plus la réception des réponses. Retrouvez la réponse d’Hermès dans le chat.")
+            throw RPCFailure("GPT-Live no longer confirms the receipt of the answers. Find Hermes' answer in the chat.")
         }
     }
 }

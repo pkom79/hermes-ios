@@ -54,7 +54,7 @@ final class StreamingTranscriber {
         let timer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(timeout))
             guard !Task.isCancelled else { return }
-            self?.resolve(.failure(RPCFailure("La transcription en direct ne répond pas.")))
+            self?.resolve(.failure(RPCFailure("The live transcript doesn't answer.")))
         }
         defer { timer.cancel() }
         await withTaskCancellationHandler {

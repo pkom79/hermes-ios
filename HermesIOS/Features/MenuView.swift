@@ -9,27 +9,27 @@ enum AppDestination: String, Identifiable, CaseIterable, Hashable {
         case .history: "Conversations"
         case .routines: "Routines"
         case .kanban: "Kanban"
-        case .workspace: "Espace de travail"
-        case .groups: "Groupes"
-        case .skills: "Compétences"
-        case .agents: "Gérer et créer"
-        case .connections: "Connexions"
+        case .workspace: "Workspace"
+        case .groups: "Groups"
+        case .skills: "Skills"
+        case .agents: "Manage and create"
+        case .connections: "Connections"
         case .notifications: "Notifications"
-        case .about: "À propos"
+        case .about: "About"
         }
     }
     var detail: String {
         switch self {
-        case .history: "Retrouver le fil"
-        case .routines: "Automatiser · cron jobs"
-        case .kanban: "Suivre les tâches"
-        case .workspace: "Projets et dossiers · workspace"
-        case .groups: "Vos agents, ensemble"
-        case .skills: "Skills de l’agent actif"
-        case .agents: "Profils, identité, nouvel agent"
-        case .connections: "Vos serveurs Hermes"
-        case .notifications: "Réponses et routines"
-        case .about: "Version, guide, code source"
+        case .history: "Find the thread"
+        case .routines: "Automate · cron jobs"
+        case .kanban: "Follow Tasks"
+        case .workspace: "Projects and files · workspace"
+        case .groups: "Your agents, together"
+        case .skills: "Active agent skills"
+        case .agents: "Profiles, identity, new agent"
+        case .connections: "Your Hermes servers"
+        case .notifications: "Responses and Routines"
+        case .about: "Version, guide, source code"
         }
     }
     var symbol: String {
@@ -82,13 +82,13 @@ struct MenuView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                AppSearchSection(text: $search, prompt: "Outils, agents, réglages")
+                AppSearchSection(text: $search, prompt: "Tools, agents, settings")
                 if query.isEmpty { home } else { results }
             }.modernList()
                 .navigationTitle("Menu").navigationBarTitleDisplayMode(.large)
                 .toolbar {
                     AppToolbarItem(placement: .topBarTrailing) {
-                        AppCloseButton(label: "Revenir au chat") { close() }
+                        AppCloseButton(label: "Back to chat") { close() }
                             .accessibilityIdentifier("return-to-chat")
                     }
                 }
@@ -100,12 +100,12 @@ struct MenuView: View {
                     store = loaded
                     await loaded.load()
                 }
-                .appConfirm("Basculer vers \(switching?.name ?? "") ?", isPresented: Binding(get: { switching != nil }, set: { if !$0 { switching = nil } })) {
-                    Button("Basculer") {
+                .appConfirm("Switch to \(switching?.name ?? "") ?", isPresented: Binding(get: { switching != nil }, set: { if !$0 { switching = nil } })) {
+                    Button("Toggle") {
                         guard let connection = switching else { return }; switching = nil
                         Task { await model.activate(connection) }
                     }
-                } message: { Text("Hermès iOS se connecte à ce serveur et affiche ses agents. La conversation en cours reste sur l’autre serveur.") }
+                } message: { Text("Hermes PK connects to this server and displays its agents. The current conversation remains on the other server.") }
         }.presentationBackground(AppTheme.background)
     }
 
@@ -118,7 +118,7 @@ struct MenuView: View {
         }.listSectionSeparator(.hidden, edges: .top)
         Section {
             if favorites.isEmpty {
-                Text("Épinglez jusqu’à trois raccourcis.").font(.caption).foregroundStyle(.secondary)
+                Text("Pin up to three shortcuts.").font(.caption).foregroundStyle(.secondary)
             } else {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
                 layout {
@@ -138,32 +138,32 @@ struct MenuView: View {
             }
         } header: {
             HStack {
-                Text("Accès rapides")
+                Text("Quick access")
                 Spacer()
-                Button(favorites.isEmpty ? "Ajouter" : "Modifier") { path.append(.favorites) }
+                Button(favorites.isEmpty ? "Add" : "Edit") { path.append(.favorites) }
                     .font(.caption.weight(.medium)).foregroundStyle(AppTheme.accent).frame(minWidth: 44, minHeight: 44)
-                    .accessibilityLabel("Modifier les accès rapides").accessibilityIdentifier("edit-tool-favorites")
+                    .accessibilityLabel("Edit Quick Access").accessibilityIdentifier("edit-tool-favorites")
             }
         }
-        Section("Travail") {
+        Section("Work") {
             ForEach(AppDestination.work) { destinationRow($0) }
         }
         Section {
             ForEach(agents) { agentRow($0) }
             if agents.isEmpty && !model.demo && model.state != .offline { SkeletonRows(count: 3) }
             if hasHiddenAgents || showHidden {
-                Toggle("Afficher les agents masqués", isOn: $showHidden).font(.subheadline)
+                Toggle("Show hidden agents", isOn: $showHidden).font(.subheadline)
                     .accessibilityIdentifier("menu-show-hidden")
             }
             destinationRow(.agents)
             ForEach(otherServers) { connection in
                 Button { switching = connection } label: {
-                    MenuLabel(title: connection.name, detail: connection.endpoint.baseURL.host ?? "Autre serveur", symbol: "arrow.left.arrow.right")
+                    MenuLabel(title: connection.name, detail: connection.endpoint.baseURL.host ?? "Other server", symbol: "arrow.left.arrow.right")
                 }.buttonStyle(.plain).disabled(model.sending || model.voiceActive)
-                    .accessibilityHint("Basculer vers ce serveur")
+                    .accessibilityHint("Switch to this server")
             }
-        } header: { Text("Mes agents") } footer: {
-            Text("Touchez un agent pour discuter avec lui, ou \(Image(systemName: "slider.horizontal.3")) pour ses réglages.").font(.footnote)
+        } header: { Text("My agents") } footer: {
+            Text("Touch an agent to chat with him, or \(Image(systemName: "slider.horizontal.3")) for its settings.").font(.footnote)
         }
         Section("App") {
             ForEach(AppDestination.settings) { destinationRow($0) }
@@ -174,13 +174,13 @@ struct MenuView: View {
         HStack(spacing: 14) {
             AgentAvatar(name: model.profile, size: 52)
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.agent?.title ?? "Hermes").font(.system(.title3, design: .serif)).foregroundStyle(.primary)
+                Text(model.agent?.title ?? "Hermes").font(.system(.title3, design: .default)).foregroundStyle(.primary)
                 let detail = [model.agent?.model ?? "", model.activeConnection?.name ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
                 if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 1) }
                 ConnectionIndicator(model: model)
             }
         }.padding(.vertical, 8).accessibilityElement(children: .combine)
-            .accessibilityHint("Ouvre les réglages de l’agent")
+            .accessibilityHint("Open the agent settings")
     }
 
     private func destinationRow(_ entry: AppDestination) -> some View {
@@ -192,7 +192,7 @@ struct MenuView: View {
     private func agentRow(_ agent: AgentProfile) -> some View {
         let current = agent.name == model.profile
         let unread = model.hasUnread(profile: agent.name)
-        let detail = agent.name == "default" ? "Agent principal du serveur" : agent.detail.isEmpty ? "@\(agent.name)" : agent.detail
+        let detail = agent.name == "default" ? "Main server agent" : agent.detail.isEmpty ? "@\(agent.name)" : agent.detail
         return HStack(spacing: 4) {
             Button { open(agent) } label: {
                 HStack(spacing: 13) {
@@ -200,7 +200,7 @@ struct MenuView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
                             Text(agent.title).font(.subheadline.weight(unread ? .semibold : .medium)).foregroundStyle(.primary)
-                            if agent.hidden == true { Image(systemName: "eye.slash").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Masqué") }
+                            if agent.hidden == true { Image(systemName: "eye.slash").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Hidden") }
                         }
                         Text(detail.replacingOccurrences(of: "\n", with: " ")).font(.caption).foregroundStyle(.secondary)
                             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
@@ -210,13 +210,13 @@ struct MenuView: View {
                 }.padding(.vertical, 4).contentShape(Rectangle())
             }.buttonStyle(.plain).disabled(!canSwitch && !current)
                 .accessibilityIdentifier("menu-agent-\(agent.name)")
-                .accessibilityValue(unread ? "Conversation non lue" : current ? "Agent sélectionné" : "")
+                .accessibilityValue(unread ? "Unread conversation" : current ? "Selected agent" : "")
             Button { path.append(.agent(agent.name)) } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 16)).foregroundStyle(.secondary).frame(width: 44, height: 44)
-            }.buttonStyle(.borderless).accessibilityLabel("Réglages de \(agent.title)")
+            }.buttonStyle(.borderless).accessibilityLabel("Settings for \(agent.title)")
                 .accessibilityIdentifier("menu-agent-settings-\(agent.name)")
         }.swipeActions(edge: .trailing) {
-            Button("Réglages", systemImage: "slider.horizontal.3") { path.append(.agent(agent.name)) }.tint(AppTheme.accent)
+            Button("Settings", systemImage: "slider.horizontal.3") { path.append(.agent(agent.name)) }.tint(AppTheme.accent)
         }
     }
 
@@ -232,11 +232,11 @@ struct MenuView: View {
             else { ContentUnavailableView.search(text: query) }
         }
         if !destinations.isEmpty || !pages.isEmpty {
-            Section("Aller à") {
+            Section("Go to") {
                 ForEach(destinations) { destinationRow($0) }
                 ForEach(pages) { page in
                     NavigationLink(value: MenuRoute.agentPage(model.profile, page)) {
-                        MenuLabel(title: page.title, detail: "Réglages de \(model.agent?.title ?? "Hermes")", symbol: page.symbol)
+                        MenuLabel(title: page.title, detail: "Settings for \(model.agent?.title ?? "Hermes")", symbol: page.symbol)
                     }.accessibilityIdentifier("space-agent-\(page.rawValue)")
                 }
             }
@@ -264,8 +264,8 @@ struct MenuView: View {
             case .groups:
                 if let connection = model.activeConnection { GroupsView(app: model, connectionID: connection.id) }
                 else {
-                    ContentUnavailableView("Faire équipe", systemImage: "person.2", description: Text("Connectez votre Hermes pour retrouver vos groupes."))
-                        .background(AppTheme.background).navigationTitle("Groupes").navigationBarTitleDisplayMode(.inline)
+                    ContentUnavailableView("Team up", systemImage: "person.2", description: Text("Connect your Hermes to find your groups."))
+                        .background(AppTheme.background).navigationTitle("Groups").navigationBarTitleDisplayMode(.inline)
                 }
             case .skills: SkillsView(app: model, profile: model.profile)
             case .agents: AgentsHubView(app: model)
@@ -338,16 +338,16 @@ private struct FavoriteToolsEditor: View {
                                 .foregroundStyle(selected ? AppTheme.accent : .secondary)
                         }.frame(minHeight: 44)
                     }.disabled(!selected && favorites.count == 3)
-                        .accessibilityValue(selected ? "Ajouté" : "")
+                        .accessibilityValue(selected ? "Added" : "")
                         .accessibilityIdentifier("favorite-option-\(entry.rawValue)")
                 }
-            } header: { Text("\(favorites.count) sur 3") }
-            footer: { Text("Choisissez jusqu’à trois raccourcis. Ils restent en haut du menu, dans l’ordre choisi.").font(.footnote) }
+            } header: { Text("\(favorites.count) out of 3") }
+            footer: { Text("Choose up to three shortcuts. They stay at the top of the menu, in the chosen order.").font(.footnote) }
         }.modernList()
-            .navigationTitle("Accès rapides").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Quick access").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 AppToolbarItem(placement: .confirmationAction) {
-                    Button("Terminé") { dismiss() }.accessibilityIdentifier("close-tool-favorites")
+                    Button("Completed") { dismiss() }.accessibilityIdentifier("close-tool-favorites")
                 }
             }
     }

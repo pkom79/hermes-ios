@@ -63,9 +63,9 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertNil(WidgetSnapshotStore.read(from: directory))
     }
 
-    func testMoneyIsFrenchCanadianDollars() {
+    func testMoneyIsEnglishCanadianDollars() {
         let whole = WidgetMoney.whole(1248.4).replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
-        XCTAssertEqual(whole, "1 248 $")
-        XCTAssertTrue(WidgetMoney.exact(87.02).contains("87,02"))
+        XCTAssertEqual(whole, "$1,248")
+        XCTAssertTrue(WidgetMoney.exact(87.02).contains("87.02"))
     }
 }

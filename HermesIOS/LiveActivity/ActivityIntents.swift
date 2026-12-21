@@ -11,7 +11,7 @@ enum ActivityActions {
 }
 
 struct ToggleMuteIntent: LiveActivityIntent {
-    static let title: LocalizedStringResource = "Couper ou activer le micro"
+    static let title: LocalizedStringResource = "Cut or activate the microphone"
     static let isDiscoverable = false
     func perform() async throws -> some IntentResult {
         await MainActor.run { ActivityActions.handler?(.toggleMute) }
@@ -20,7 +20,7 @@ struct ToggleMuteIntent: LiveActivityIntent {
 }
 
 struct EndCallIntent: LiveActivityIntent {
-    static let title: LocalizedStringResource = "Terminer l’appel"
+    static let title: LocalizedStringResource = "Finish the call"
     static let isDiscoverable = false
     func perform() async throws -> some IntentResult {
         await MainActor.run { ActivityActions.handler?(.endCall) }
@@ -29,7 +29,7 @@ struct EndCallIntent: LiveActivityIntent {
 }
 
 struct StopReplyIntent: LiveActivityIntent {
-    static let title: LocalizedStringResource = "Arrêter la réponse"
+    static let title: LocalizedStringResource = "Stop generating"
     static let isDiscoverable = false
     func perform() async throws -> some IntentResult {
         await MainActor.run { ActivityActions.handler?(.stopReply) }

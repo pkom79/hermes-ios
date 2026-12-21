@@ -69,11 +69,11 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
 }
 
 public enum WidgetMoney {
-    /// « 1 248 $ » (CAD, fr-CA). Whole dollars keep small widgets readable.
+    /// $1,248 (CAD, en-CA). Whole dollars keep small widgets readable.
     public static func whole(_ value: Double) -> String {
-        value.formatted(.currency(code: "CAD").locale(Locale(identifier: "fr_CA")).precision(.fractionLength(0)))
+        value.formatted(.currency(code: "CAD").locale(Locale(identifier: "en_CA")).precision(.fractionLength(0)))
     }
     public static func exact(_ value: Double) -> String {
-        value.formatted(.currency(code: "CAD").locale(Locale(identifier: "fr_CA")).precision(.fractionLength(2)))
+        value.formatted(.currency(code: "CAD").locale(Locale(identifier: "en_CA")).precision(.fractionLength(2)))
     }
 }

@@ -29,14 +29,14 @@ extension HermesActivityAttributes.ContentState {
     }
 
     static func detail(forCallPhase phase: String, muted: Bool) -> String {
-        if muted { return "Micro coupé" }
+        if muted { return "Mic muted" }
         switch phase {
-        case "listening": return "Je vous écoute"
-        case "thinking": return "Réfléchit…"
-        case "speaking": return "Répond"
-        case "waiting": return "Attend votre réponse"
-        case "paused": return "En pause"
-        default: return "Appel vocal"
+        case "listening": return "I'm listening."
+        case "thinking": return "Thinking…"
+        case "speaking": return "Responding"
+        case "waiting": return "Waiting for your reply"
+        case "paused": return "Paused"
+        default: return "Voice call"
         }
     }
 }

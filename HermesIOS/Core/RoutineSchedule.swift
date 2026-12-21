@@ -8,10 +8,10 @@ public struct RoutineSchedule: Equatable, Sendable {
 
         public var title: String {
             switch self {
-            case .daily: "Tous les jours"
-            case .weekdays: "Du lundi au vendredi"
-            case .weekly: "Chaque semaine"
-            case .hourly: "Toutes les heures"
+            case .daily: "Every day"
+            case .weekdays: "Monday to Friday"
+            case .weekly: "Every week"
+            case .hourly: "Every hour"
             }
         }
     }
@@ -55,19 +55,19 @@ public struct RoutineSchedule: Equatable, Sendable {
     }
 
     public var summary: String {
-        let time = minute == 0 ? "\(hour) h" : String(format: "%d h %02d", hour, minute)
+        let time = String(format: "%02d:%02d", hour, minute)
         switch rhythm {
-        case .daily: return "Tous les jours à \(time)"
-        case .weekdays: return "Du lundi au vendredi à \(time)"
-        case .weekly: return "Le \(Self.weekdays[weekday]) à \(time)"
-        case .hourly: return minute == 0 ? "Toutes les heures" : "Toutes les heures, à la minute \(minute)"
+        case .daily: return "Every day at \(time)"
+        case .weekdays: return "Monday to Friday at \(time)"
+        case .weekly: return "Every \(Self.weekdays[weekday]) at \(time)"
+        case .hourly: return minute == 0 ? "Every hour" : "Every hour at minute \(minute)"
         }
     }
 
-    public static let weekdays = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"]
+    public static let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
     /// Prefer the canonical schedule object over its display string. In particular,
-    /// converting a saved one-shot back to “in 30m” would shift its execution.
+    /// converting a saved one-shot back to “in 30m would shift its execution.
     public static func expression(from job: JSONValue) -> String {
         let schedule = job["schedule"]
         if !schedule.string.isEmpty { return schedule.string }

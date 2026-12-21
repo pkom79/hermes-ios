@@ -39,7 +39,7 @@ struct AccountsCredential: Identifiable, Equatable {
     }
 
     var title: String { Accounts.knownTitles[key] ?? (providerLabel.isEmpty ? key : "\(providerLabel) · \(Accounts.suffix(key))") }
-    var status: String { isSet ? (hint.isEmpty ? "Configurée" : "Configurée · \(hint)") : "Non définie" }
+    var status: String { isSet ? (hint.isEmpty ? "Configured" : "Configured · \(hint)") : "Undefined" }
 }
 
 enum Accounts {
@@ -69,15 +69,15 @@ enum Accounts {
     }
 
     static func suffix(_ key: String) -> String {
-        if key.hasSuffix("_BASE_URL") { return "URL de base" }
-        if key.hasSuffix("_API_KEY") || key.hasSuffix("_KEY") { return "clé API" }
+        if key.hasSuffix("_BASE_URL") { return "Base URL" }
+        if key.hasSuffix("_API_KEY") || key.hasSuffix("_KEY") { return "API key" }
         if key.hasSuffix("_TOKEN") { return "jeton" }
         return key
     }
 
     static let knownTitles: [String: String] = [
         "ELEVENLABS_API_KEY": "ElevenLabs",
-        "VOICE_TOOLS_OPENAI_KEY": "OpenAI · voix (STT/TTS)",
+        "VOICE_TOOLS_OPENAI_KEY": "OpenAI · voice (STT/TTS)",
         "OPENAI_API_KEY": "OpenAI",
         "GROQ_API_KEY": "Groq",
         "MISTRAL_API_KEY": "Mistral (Voxtral)",
@@ -88,7 +88,7 @@ enum Accounts {
         "GOOGLE_API_KEY": "Google AI Studio",
         "OPENROUTER_API_KEY": "OpenRouter",
         "ANTHROPIC_API_KEY": "Anthropic",
-        "PORCUPINE_ACCESS_KEY": "Picovoice (mot d’éveil)",
+        "PORCUPINE_ACCESS_KEY": "Picovoice (wake word)",
         "FIRECRAWL_API_KEY": "Firecrawl",
         "TAVILY_API_KEY": "Tavily",
         "EXA_API_KEY": "Exa",
@@ -98,7 +98,7 @@ enum Accounts {
     ]
 
     static func scopeNote(_ title: String) -> String {
-        "Ces valeurs sont enregistrées dans le fichier .env du profil « \(title) » sur votre serveur Hermes. Chaque agent a ses propres clés ; elles ne sont jamais conservées sur cet iPhone."
+        "These values are saved in the .env file of the profile \(title). Each agent has its own keys. They are never kept on this iPhone."
     }
 }
 
@@ -127,7 +127,7 @@ final class AccountsEnvStore {
     /// PUT /api/env — writes the profile's .env through the server's credential lifecycle.
     @discardableResult func save(_ key: String, value: String, providerSetup: Bool = false) async -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { tools.error = "Saisissez d’abord une valeur."; return false }
+        guard !trimmed.isEmpty else { tools.error = "First enter a value."; return false }
         var done = false
         await tools.perform {
             var body: [String: JSONValue] = ["key": .string(key), "value": .string(trimmed)]
@@ -174,11 +174,11 @@ struct AccountsScopeSection: View {
     var body: some View {
         Section {
             if app.profiles.count > 1 {
-                AppPicker(title: "S’applique à", selection: $profile,
+                AppPicker(title: "Applies to", selection: $profile,
                           options: (app.profiles.contains(where: { $0.name == profile }) ? [] : [(value: profile, label: profile)]) + app.profiles.map { (value: $0.name, label: $0.title) },
                           systemImage: "person.crop.circle")
             } else {
-                LabeledContent { Text(title) } label: { Label("S’applique à", systemImage: "person.crop.circle") }
+                LabeledContent { Text(title) } label: { Label("Applies to", systemImage: "person.crop.circle") }
             }
         } footer: { Text(note) }
     }
@@ -229,7 +229,7 @@ struct AccountsCredentialEditor: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(row?.title ?? key).font(.headline)
                     Text(key).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-                    AccountsStatusLabel(set: row?.isSet == true, text: row?.status ?? "Non définie")
+                    AccountsStatusLabel(set: row?.isSet == true, text: row?.status ?? "Undefined")
                 }.padding(.vertical, 4)
             } footer: {
                 if let detail = row?.detail, !detail.isEmpty { Text(detail) }
@@ -237,9 +237,9 @@ struct AccountsCredentialEditor: View {
             Section {
                 Group {
                     if row?.isPassword ?? true {
-                        SecureField(row?.isSet == true ? "Nouvelle valeur" : "Coller la clé", text: $value)
+                        SecureField(row?.isSet == true ? "New value" : "Paste key", text: $value)
                     } else {
-                        TextField(row?.isSet == true ? "Nouvelle valeur" : "Valeur", text: $value)
+                        TextField(row?.isSet == true ? "New value" : "Value", text: $value)
                     }
                 }.textInputAutocapitalization(.never).autocorrectionDisabled().focused($focused)
                     .accessibilityIdentifier("credential-value")
@@ -247,32 +247,32 @@ struct AccountsCredentialEditor: View {
                     Task {
                         let ok = await store.save(key, value: value, providerSetup: providerSetup)
                         if ok {
-                            value = ""; focused = false; confirmation = "\(key) mis à jour."; saved?()
+                            value = ""; focused = false; confirmation = "\(key) updated."; saved?()
                             if followUp != nil { offering = true }
                         }
                     }
                 } label: {
-                    HStack { Text(row?.isSet == true ? "Remplacer" : "Enregistrer"); if store.tools.busy { Spacer(); ProgressView() } }
+                    HStack { Text(row?.isSet == true ? "Replace" : "Save"); if store.tools.busy { Spacer(); ProgressView() } }
                 }.disabled(value.trimmingCharacters(in: .whitespaces).isEmpty || store.tools.busy || store.tools.app.demo)
             } header: {
-                Text(row?.isSet == true ? "Remplacer la valeur actuelle" : "Définir")
+                Text(row?.isSet == true ? "Replace current value" : "Define")
             } footer: {
-                Text("La valeur est envoyée à Hermes pour « \(profileTitle) » puis effacée de ce champ. Hermès iOS ne la conserve pas.")
+                Text("The value is sent to Hermes for \(profileTitle), then erased from this field. Hermes PK does not keep it.")
             }
             if let confirmation { Section { Label(confirmation, systemImage: "checkmark.circle").foregroundStyle(.green) } }
             ToolFeedback(tools: store.tools)
             if let url = row?.url {
-                Section { Link(destination: url) { Label("Obtenir une clé", systemImage: "arrow.up.right.square") } }
+                Section { Link(destination: url) { Label("Get a key", systemImage: "arrow.up.right.square") } }
             }
             if row?.isSet == true {
-                Section { Button("Supprimer", role: .destructive) { removing = true }.disabled(store.tools.busy || store.tools.app.demo) }
+                Section { Button("Delete", role: .destructive) { removing = true }.disabled(store.tools.busy || store.tools.app.demo) }
             }
         }.modernList().navigationTitle(row?.title ?? key).navigationBarTitleDisplayMode(.inline)
-            .appConfirm("Supprimer \(key) de .env ?", isPresented: $removing) {
-                Button("Supprimer", role: .destructive) {
-                    Task { if await store.remove(key) { confirmation = "\(key) supprimé." } }
+            .appConfirm("Delete \(key) About?", isPresented: $removing) {
+                Button("Delete", role: .destructive) {
+                    Task { if await store.remove(key) { confirmation = "\(key) deleted." } }
                 }
-            } message: { Text("La valeur stockée pour « \(profileTitle) » sera supprimée du serveur. Cette action ne peut pas être annulée depuis l’app.") }
+            } message: { Text("The value stored for \(profileTitle) will be removed from the server. This action cannot be cancelled from the app.") }
             .appConfirm(followUp?.title ?? "", isPresented: $offering, cancel: nil) {
                 ForEach(Array((followUp?.actions ?? []).enumerated()), id: \.offset) { _, action in
                     Button(action.label) {
@@ -283,7 +283,7 @@ struct AccountsCredentialEditor: View {
                         }
                     }
                 }
-                Button("Plus tard", role: .cancel) { }
+                Button("Later", role: .cancel) { }
             } message: { Text(followUp?.message ?? "") }
             .onDisappear { value = "" }
     }
@@ -293,7 +293,7 @@ struct AccountsCredentialEditor: View {
 struct AccountsDemoNotice: View {
     var body: some View {
         Section {
-            Label("Aperçu : connectez votre Hermes pour gérer ces réglages sur votre serveur.", systemImage: "info.circle")
+            Label("Overview: Connect your Hermes to manage these settings on your server.", systemImage: "info.circle")
                 .font(.subheadline).foregroundStyle(.secondary)
         }
     }
@@ -310,7 +310,7 @@ struct AccountsCommandRow: View {
             Button {
                 UIPasteboard.general.string = command; copied = true
             } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc").frame(width: 32, height: 32) }
-                .buttonStyle(.borderless).accessibilityLabel("Copier la commande")
+                .buttonStyle(.borderless).accessibilityLabel("Copy command")
         }
     }
 }

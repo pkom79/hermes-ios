@@ -18,7 +18,7 @@ struct ChatTranscriptView: View {
         if transcript.messages.isEmpty && transcript.approval == nil && transcript.clarification == nil && transcript.credential == nil {
             // Opening a conversation with nothing cached: its shape, not the welcome suggestions.
             if model.opening && model.selected != nil { SkeletonBubbles() }
-            else { EmptyChatView(suggest: suggest, agentName: model.agent?.name ?? "default", agentTitle: model.agent?.title ?? "Hermes").equatable() }
+            else { EmptyChatView(model: model, suggest: suggest) }
         } else {
             messages(transcript)
         }
@@ -97,7 +97,7 @@ struct ChatTranscriptView: View {
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if !pinnedToBottom {
-                        RoundButton(symbol: "arrow.down", label: "Dernier message") {
+                        RoundButton(symbol: "arrow.down", label: "Last message") {
                             pinnedToBottom = true
                             follower.didScroll()
                             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
@@ -190,9 +190,9 @@ private struct ActivityRow: View, Equatable {
                 .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
                 .accessibilityHidden(true)
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(sending ? "Transmission à Hermès…"
+                Text(sending ? "Transmission to Hermes…"
                      : connected && waitingFrom.map { context.date >= $0 } == true
-                     ? "En attente de la réponse du modèle…" : title)
+                     ? "Waiting for the model's answer…" : title)
                     .lineLimit(2)
             }
         }.font(.caption).foregroundStyle(.secondary).padding(.leading, 2)
@@ -211,11 +211,11 @@ private struct ToolActivityView: View, Equatable {
             Button { toggle() } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "wrench.and.screwdriver")
-                    Text("\(steps.count) outil\(steps.count > 1 ? "s" : "") utilisé\(steps.count > 1 ? "s" : "")")
+                    Text("\(steps.count) outil\(steps.count > 1 ? "s" : "") used\(steps.count > 1 ? "s" : "")")
                     Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption2)
                 }.font(.caption).foregroundStyle(.secondary).frame(minHeight: 44)
-            }.buttonStyle(.plain).accessibilityLabel("Activité des outils")
-                .accessibilityValue(expanded ? "Développée" : "Réduite").accessibilityIdentifier("tool-activity")
+            }.buttonStyle(.plain).accessibilityLabel("Tool activity")
+                .accessibilityValue(expanded ? "Expanded" : "Reduced").accessibilityIdentifier("tool-activity")
             if expanded {
                 ForEach(steps) { step in
                     HStack(alignment: .firstTextBaseline, spacing: 9) {
@@ -223,7 +223,7 @@ private struct ToolActivityView: View, Equatable {
                             .foregroundStyle(step.state == .running ? AppTheme.accent : .secondary)
                         Text(step.title)
                         Spacer(minLength: 8)
-                        Text(step.state == .completed ? "Terminé" : step.state == .stopped ? "Arrêté" : "En cours")
+                        Text(step.state == .completed ? "Completed" : step.state == .stopped ? "Stopped" : "In progress")
                             .foregroundStyle(.secondary)
                     }.font(.caption).padding(.vertical, 5)
                 }
@@ -232,100 +232,72 @@ private struct ToolActivityView: View, Equatable {
     }
 }
 
-/// Warm, empty home of a conversation: the orb, a greeting and three ways to begin.
-/// Equal while the agent is the same, so transcript changes never re-render it.
-struct EmptyChatView: View, Equatable {
+private struct EmptyChatView: View {
+    let model: AppModel
     let suggest: (String) -> Void
-    var agentName = "default"
-    var agentTitle = "Hermes"
-
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.agentName == rhs.agentName && lhs.agentTitle == rhs.agentTitle }
+    @State private var opening = false
 
     private var greeting: String {
         switch Calendar.current.component(.hour, from: .now) {
-        case 5..<12: "Bonjour"
-        case 12..<18: "Bon après-midi"
-        default: "Bonsoir"
+        case 5..<12: "Good morning"
+        case 12..<18: "Good afternoon"
+        default: "Good evening"
         }
     }
 
-    private struct Idea: Identifiable { let id: String; let title: String; let subtitle: String; let symbol: String; let prompt: String }
-
-    private var ideas: [Idea] {
-        let weather = Idea(id: "weather", title: "Météo du jour", subtitle: "Aujourd’hui et demain", symbol: "cloud.sun", prompt: "Quelle météo fait-il aujourd’hui et demain ?")
-        let overview = Idea(id: "overview", title: "Faire le point", subtitle: "Ce qui compte aujourd’hui", symbol: "sun.max", prompt: "Aide-moi à faire le point et à choisir mes priorités pour aujourd’hui.")
-        let third = agentName == "noriven"
-            ? Idea(id: "noriven", title: "Où en est Noriven ?", subtitle: "Revenu, dépenses et profit du mois", symbol: "chart.bar", prompt: "Où en est Noriven ce mois-ci ? Donne-moi le revenu, les dépenses et le profit, et compare avec le mois dernier.")
-            : Idea(id: "idea", title: "Explorer une idée", subtitle: "Laisser la curiosité faire son chemin", symbol: "sparkle", prompt: "J’ai une idée à explorer. Aide-moi à la préciser.")
-        return [weather, overview, third]
-    }
-
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 24)
-                    VStack(spacing: 14) {
-                        OrbView(phase: .idle, breathesWhenIdle: true).frame(width: 104, height: 104)
-                        Text(greeting).font(.system(size: 34, weight: .regular, design: .serif)).tracking(-0.8)
-                        Text("Que puis-je faire pour vous ?").font(.title3).foregroundStyle(.secondary)
-                    }.multilineTextAlignment(.center)
-                    Spacer(minLength: 24)
-                    VStack(spacing: 8) {
-                        ForEach(ideas) { idea in suggestion(idea) }
+        let recent = model.sessions.filter { $0.profile == model.profile && $0.id != model.selected?.storedID }
+            .sorted { $0.updated > $1.updated }.prefix(2)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                let name = Bundle.main.object(forInfoDictionaryKey: "WorkspaceName") as? String ?? ""
+                WorkspaceBanner(title: name.isEmpty ? greeting : greeting + ",\n" + name, subtitle: "How can I help today?")
+                section("Start a chat")
+                idea("Plan my day", "sun.max", "Help me plan my day around my calendar and priorities.")
+                idea("Catch up on email", "envelope", "Summarize my unread email and flag anything that needs a reply.")
+                idea("Find time for a meeting", "calendar", "Find open times on my calendar for a meeting this week.")
+                if !recent.isEmpty {
+                    section("Recent")
+                    ForEach(recent) { chat in
+                        Button {
+                            guard !opening else { return }
+                            opening = true
+                            Task { await model.openConversation(chat); opening = false }
+                        } label: {
+                            HStack {
+                                if model.isUnread(chat) { Circle().fill(AppTheme.accent).frame(width: 7, height: 7) }
+                                Text(chat.title).lineLimit(1)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                            }.frame(minHeight: 48).contentShape(Rectangle())
+                        }.disabled(opening || model.opening || model.sending || model.voiceActive)
+                        Divider()
                     }
-                }.padding(.horizontal, 18).padding(.bottom, 10)
-                    .frame(minHeight: geometry.size.height).frame(maxWidth: 640).frame(maxWidth: .infinity)
-            }.scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
-        }
-    }
-
-    private func suggestion(_ idea: Idea) -> some View {
-        Button { Haptics.select(); suggest(idea.prompt) } label: {
-            HStack(spacing: 14) {
-                Image(systemName: idea.symbol).font(.system(size: 18, weight: .light)).foregroundStyle(AppTheme.accent).frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(idea.title).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                    Text(idea.subtitle).font(.caption).foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 4)
-            }.padding(.horizontal, 16).padding(.vertical, 13)
-                .background(AppTheme.surface.opacity(0.78), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(AppTheme.line))
-        }.buttonStyle(.plain)
+            }.font(.subheadline.weight(.medium)).buttonStyle(.plain)
+                .padding(.horizontal, 22).padding(.vertical, 16).frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+        }.scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
     }
-}
 
-/// Behind the whole chat: the warm glow while the conversation is empty, the plain background afterwards.
-/// A tiny body: it only reads whether there are messages.
-struct ChatBackdrop: View {
-    let model: AppModel
-    var body: some View {
-        let empty = model.transcript.messages.isEmpty
-        ZStack {
-            AppTheme.background
-            if empty { AmbientBackground().transition(.opacity) }
-        }.ignoresSafeArea().animation(.easeInOut(duration: 0.4), value: empty)
+    private func section(_ title: String) -> some View {
+        Text(title.uppercased()).font(.system(.caption2, design: .monospaced, weight: .semibold))
+            .tracking(1.4).foregroundStyle(.secondary).padding(.top, 24).padding(.bottom, 5)
     }
-}
 
-/// A soft, warm glow behind the empty chat. Drawn once (no per-frame work); a very slow drift is the only motion.
-struct AmbientBackground: View {
-    @State private var drift = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let dark = scheme == .dark
-        ZStack {
-            AppTheme.background
-            RadialGradient(colors: [AppTheme.accent.opacity(dark ? 0.30 : 0.18), .clear], center: .init(x: drift ? 0.30 : 0.10, y: 1.0), startRadius: 0, endRadius: 520)
-            RadialGradient(colors: [Color(red: 0.95, green: 0.62, blue: 0.35).opacity(dark ? 0.14 : 0.16), .clear], center: .init(x: drift ? 0.85 : 1.0, y: 0.9), startRadius: 0, endRadius: 380)
-            RadialGradient(colors: [Color(red: 0.42, green: 0.45, blue: 0.75).opacity(dark ? 0.10 : 0.07), .clear], center: .init(x: 0.85, y: 0.0), startRadius: 0, endRadius: 420)
+    @ViewBuilder private func idea(_ title: String, _ icon: String, _ prompt: String) -> some View {
+        Button {
+            Haptics.select()
+            suggest(model.draft.isEmpty ? prompt : model.draft + "\n" + prompt)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.body).foregroundStyle(AppTheme.accent).frame(width: 22)
+                Text(title)
+                Spacer()
+                Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+            }.frame(minHeight: 48).contentShape(Rectangle())
         }
-        .ignoresSafeArea()
-        .onAppear { guard !reduceMotion else { return }; withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) { drift = true } }
-        .accessibilityHidden(true)
+        Divider()
     }
 }
 
@@ -341,24 +313,24 @@ struct MessageView: View, Equatable {
                     HStack(spacing: 8) { AgentMark(size: 17); Text(agent).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
                 }
                 Group {
-                    if user { Text(verbatim: message.text).lineSpacing(4) }
+                    if user { Text(verbatim: message.text).lineSpacing(4).foregroundStyle(.white) }
                     else { MarkdownText(text: message.text, cacheKey: message.id.isEmpty ? nil : message.id) }
                 }
                     .textSelection(.enabled)
                     .padding(user ? 17 : 0)
-                    .background(user ? AppTheme.surface : .clear, in: RoundedRectangle(cornerRadius: 21))
+                    .background(user ? AppTheme.blue : .clear, in: RoundedRectangle(cornerRadius: 21))
                     .overlay(RoundedRectangle(cornerRadius: 21).strokeBorder(user ? AppTheme.line : .clear))
                 if message.delivery != .confirmed {
-                    Text(message.delivery == .sending ? "Envoi…" : message.delivery == .uncertain ? "Réception à vérifier dans l’historique" : "Non envoyé · copiez pour réessayer")
+                    Text(message.delivery == .sending ? "Sending…" : message.delivery == .uncertain ? "Reception to be checked in history" : "Not sent · copy to try again")
                         .font(.caption2).foregroundStyle(message.delivery == .sending ? Color.secondary : AppTheme.accent)
                 }
             }
             if !user { Spacer(minLength: 5) }
         }
         .appContextMenu {
-            AppMenuButton("Copier", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.text }
+            AppMenuButton("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.text }
             ShareLink(item: message.text) {
-                AppMenuLabel(title: "Partager", systemImage: "square.and.arrow.up").padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                AppMenuLabel(title: "Share", systemImage: "square.and.arrow.up").padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
             }.buttonStyle(.plain)
         }
         .accessibilityElement(children: .combine)

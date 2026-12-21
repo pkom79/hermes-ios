@@ -36,7 +36,7 @@ final class ToolActivityTests: XCTestCase {
         XCTAssertEqual(transcript.toolSteps.map(\.id), ["finished"])
         XCTAssertEqual(transcript.toolSteps.map(\.state), [.completed])
         XCTAssertTrue(transcript.running)
-        XCTAssertEqual(transcript.activity, "Réfléchit…")
+        XCTAssertEqual(transcript.activity, "Thinking…")
     }
 
     func testToolCompletionKeepsWaitingVisibleUntilTheModelAnswers() {
@@ -48,7 +48,7 @@ final class ToolActivityTests: XCTestCase {
         XCTAssertEqual(transcript.activity, "terminal")
 
         transcript.apply(event(5, "tool.complete", id: "first"))
-        XCTAssertEqual(transcript.activity, "Réfléchit…")
+        XCTAssertEqual(transcript.activity, "Thinking…")
         XCTAssertTrue(transcript.isWaitingForResponse(at: transcript.lastActivityAt.addingTimeInterval(16)))
     }
 

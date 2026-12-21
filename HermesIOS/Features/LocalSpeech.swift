@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-/// The iPhone's own French voice, used when the server's voice refuses a request (daily quota, outage), so a call never
+/// The iPhone's own English voice, used when the server's voice refuses a request (daily quota, outage), so a call never
 /// goes silent. Renders to 16-bit mono PCM, the format the call's audio engine plays, so echo cancellation and barge-in
 /// treat it like any other reply.
 @MainActor
@@ -14,7 +14,7 @@ final class LocalSpeech {
         let spoken = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !spoken.isEmpty else { return nil }
         let utterance = AVSpeechUtterance(string: spoken)
-        utterance.voice = Self.bestFrenchVoice()
+        utterance.voice = Self.bestEnglishVoice()
         let collector = Collector()
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             collector.onFinish = { done.resume() }
@@ -28,14 +28,14 @@ final class LocalSpeech {
         return collector.result()
     }
 
-    /// Premium, then enhanced, then default quality; Québec French before France French.
-    static func bestFrenchVoice() -> AVSpeechSynthesisVoice? {
-        let french = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("fr") }
-        return french.max { rank($0) < rank($1) } ?? AVSpeechSynthesisVoice(language: "fr-CA") ?? AVSpeechSynthesisVoice(language: "fr-FR")
+    /// Premium, then enhanced, then default quality; US English before other English variants.
+    static func bestEnglishVoice() -> AVSpeechSynthesisVoice? {
+        let english = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }
+        return english.max { rank($0) < rank($1) } ?? AVSpeechSynthesisVoice(language: "en-US") ?? AVSpeechSynthesisVoice(language: "en-GB")
     }
 
     private static func rank(_ voice: AVSpeechSynthesisVoice) -> Int {
-        (voice.language == "fr-CA" ? 1 : 0) + voice.quality.rawValue * 2
+        (voice.language == "en-US" ? 1 : 0) + voice.quality.rawValue * 2
     }
 
     private final class Collector: @unchecked Sendable {

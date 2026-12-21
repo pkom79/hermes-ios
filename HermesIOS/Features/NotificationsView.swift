@@ -6,9 +6,9 @@ struct NotificationsView: View {
     var body: some View {
         List {
             Section {
-                Label("Retrouvez le bon fil", systemImage: "bell.badge")
+                Label("Find the right thread", systemImage: "bell.badge")
                     .font(.headline).padding(.vertical, 6)
-                Text("Recevez les réponses et les messages de vos routines, même lorsque l’app est fermée. Touchez une notification pour ouvrir sa conversation.")
+                Text("Get answers and messages from your routines, even when the app is closed. Tap a notification to open your conversation.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             Section {
@@ -22,12 +22,12 @@ struct NotificationsView: View {
                         }
                     }.padding(.vertical, 4)
                 }
-            } header: { Text("Vos serveurs") } footer: {
-                Text("L’aperçu est chiffré de bout en bout : Apple ne voit qu’un avis générique, et seul cet iPhone le déchiffre. Il exige une adresse HTTPS ou Tailscale ; sinon l’avis reste générique. Leur envoi nécessite l’extension Hermès iOS Push sur chaque serveur.")
+            } header: { Text("Your servers") } footer: {
+                Text("The preview is encrypted from end to end: Apple only sees a generic review, and only this iPhone deciphers it. It requires an HTTPS or Tailscale address. otherwise the review remains generic. Their sending requires the Hermes PK Push extension on each server.")
             }
             Section {
-                Button("Réessayer la connexion") { Task { await push.configure(connections) } }
-                Button("Réglages des notifications iPhone") {
+                Button("Retry connection") { Task { await push.configure(connections) } }
+                Button("iPhone Notification Settings") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
             }

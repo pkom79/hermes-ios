@@ -7,9 +7,9 @@ final class RoutineScheduleTests: XCTestCase {
             let value = try XCTUnwrap(RoutineSchedule(expression))
             XCTAssertEqual(value.expression, expression)
         }
-        XCTAssertEqual(RoutineSchedule("0 8 * * *")?.summary, "Tous les jours à 8 h")
-        XCTAssertEqual(RoutineSchedule("30 9 * * 1-5")?.summary, "Du lundi au vendredi à 9 h 30")
-        XCTAssertEqual(RoutineSchedule("0 17 * * 5")?.summary, "Le vendredi à 17 h")
+        XCTAssertEqual(RoutineSchedule("0 8 * * *")?.summary, "Every day at 08:00")
+        XCTAssertEqual(RoutineSchedule("30 9 * * 1-5")?.summary, "Monday to Friday at 09:30")
+        XCTAssertEqual(RoutineSchedule("0 17 * * 5")?.summary, "Every Friday at 17:00")
         XCTAssertEqual(RoutineSchedule("0 12 * * 7")?.expression, "0 12 * * 0")
     }
 

@@ -35,7 +35,7 @@ final class PushNotifications {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         authorized = [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
         if !authorized {
-            for id in enabled { statuses[id] = "Autorisez les notifications dans les réglages de l’iPhone." }
+            for id in enabled { statuses[id] = "Allow notifications in iPhone settings." }
         }
         if authorized && !enabled.isEmpty { UIApplication.shared.registerForRemoteNotifications() }
         // Registering rotates the encryption key and costs one request per connection: only when something changed,
@@ -61,7 +61,7 @@ final class PushNotifications {
     }
 
     func registrationFailed() {
-        for id in enabled { statuses[id] = "L’enregistrement auprès d’Apple a échoué. Réessayez." }
+        for id in enabled { statuses[id] = "The Apple registration failed. Try again." }
     }
 
     func open(_ target: NotificationTarget) {
@@ -83,24 +83,24 @@ final class PushNotifications {
         do {
             if value {
                 let status = try await http.request(Self.path + "/status")
-                guard status["ready"].bool else { throw RPCFailure("Les notifications Apple restent à configurer sur ce serveur Hermes.") }
+                guard status["ready"].bool else { throw RPCFailure("Apple notifications remain to be configured on this Hermes server.") }
                 let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
                 authorized = granted
-                guard granted else { throw RPCFailure("Autorisez les notifications dans les réglages de l’iPhone.") }
+                guard granted else { throw RPCFailure("Allow notifications in iPhone settings.") }
                 enabled.insert(connection.id); save()
-                statuses[connection.id] = "Connexion aux notifications Apple…"
+                statuses[connection.id] = "Connecting to Apple notifications…"
                 UIApplication.shared.registerForRemoteNotifications()
                 if deviceToken != nil { await synchronize() }
             } else {
                 // Revoke on the server first: a local switch alone cannot stop APNs.
                 _ = try await http.request(Self.path + "/devices/" + installationID + "/" + connection.id.uuidString, method: "DELETE")
-                enabled.remove(connection.id); save(); statuses[connection.id] = "Désactivées"
+                enabled.remove(connection.id); save(); statuses[connection.id] = "Off"
                 NotificationKeyStore.remove(for: connection.id)
                 await synchronize() // A registration already in flight must observe the new preference.
             }
         } catch {
             statuses[connection.id] = (error as? RPCFailure)?.code == 404
-                ? "Installez l’extension Hermès iOS Push sur ce serveur."
+                ? "Install the Hermes PK Push extension on this server."
                 : error.localizedDescription
         }
     }
@@ -144,22 +144,22 @@ final class PushNotifications {
                         let key = secure ? NotificationKeyStore.generateKey() : nil
                         if let key { body["key"] = .string(key.base64EncodedString()) }
                         let result = try await http.request(Self.path + "/devices", method: "PUT", body: .object(body))
-                        guard result["registered"].bool else { throw RPCFailure("Le serveur n’a pas confirmé l’inscription aux notifications.") }
+                        guard result["registered"].bool else { throw RPCFailure("The server did not confirm registration for notifications.") }
                         // The server now holds the new key: keep the same one on this side. If the keychain
                         // refuses it, the next registration rotates again and pushes stay generic until then.
                         let stored = key.map { NotificationKeyStore.store($0, for: connection.id) } ?? false
                         if !stored { NotificationKeyStore.remove(for: connection.id) }
                         if enabled.contains(connection.id) {
                             statuses[connection.id] = !secure
-                                ? "Activées · aperçu chiffré indisponible : cette adresse n’est pas sécurisée (HTTPS ou Tailscale requis)."
-                                : stored ? "Activées · réponses et messages programmés" : "Activées · aperçu chiffré indisponible sur cet iPhone."
+                                ? "Activated · encrypted overview not available: this address is not secure (HTTPS or Tailscale required)."
+                                : stored ? "Enabled · Answers and programmed messages" : "Activated · encrypted preview not available on this iPhone."
                         } else { resync = true }
                     } else {
                         _ = try await http.request(Self.path + "/devices/" + installationID + "/" + connection.id.uuidString, method: "DELETE")
                         NotificationKeyStore.remove(for: connection.id)
                     }
                 } catch {
-                    if enabled.contains(connection.id) { statuses[connection.id] = "Enregistrement à reprendre : " + error.localizedDescription }
+                    if enabled.contains(connection.id) { statuses[connection.id] = "Record to be taken back: " + error.localizedDescription }
                 }
             }
         } while resync

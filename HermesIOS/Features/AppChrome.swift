@@ -35,7 +35,7 @@ struct AppToolbarItem<Content: View>: ToolbarContent {
 
 /// Plain close glyph for sheets: 44pt hit target, no background circle.
 struct AppCloseButton: View {
-    var label = "Fermer"
+    var label = "Close"
     var action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -80,7 +80,7 @@ private struct AppNavigationBarModifier: ViewModifier {
                         Button { dismiss() } label: {
                             Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
                                 .frame(width: 44, height: 44).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel("Retour").accessibilityIdentifier("nav-back")
+                        }.buttonStyle(.plain).accessibilityLabel("Back").accessibilityIdentifier("nav-back")
                     }
                 }
             }
@@ -118,7 +118,7 @@ struct AppSearchField: View {
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("Effacer la recherche").accessibilityIdentifier("app-search-clear")
+                }.buttonStyle(.plain).accessibilityLabel("Clear Search").accessibilityIdentifier("app-search-clear")
             }
         }
         .padding(.leading, 14).padding(.trailing, text.isEmpty ? 14 : 0).frame(minHeight: 46)
@@ -338,7 +338,7 @@ struct AppDialogContent<A: View, M: View>: View {
     var body: some View {
         VStack(spacing: 16) {
             VStack(spacing: 8) {
-                Text(title).font(.system(.title3, design: .serif, weight: .semibold)).multilineTextAlignment(.center)
+                Text(title).font(.system(.title3, design: .default, weight: .semibold)).multilineTextAlignment(.center)
                 message().font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 10) {
@@ -409,10 +409,10 @@ extension View {
     func appAlert<A: View>(_ title: String, isPresented: Binding<Bool>, cancel: String? = nil, @ViewBuilder actions: @escaping () -> A) -> some View {
         appAlert(title, isPresented: isPresented, cancel: cancel, actions: actions) { EmptyView() }
     }
-    func appConfirm<A: View, M: View>(_ title: String, isPresented: Binding<Bool>, cancel: String? = "Annuler", @ViewBuilder actions: @escaping () -> A, @ViewBuilder message: @escaping () -> M) -> some View {
+    func appConfirm<A: View, M: View>(_ title: String, isPresented: Binding<Bool>, cancel: String? = "Cancel", @ViewBuilder actions: @escaping () -> A, @ViewBuilder message: @escaping () -> M) -> some View {
         appAlert(title, isPresented: isPresented, cancel: cancel, actions: actions, message: message)
     }
-    func appConfirm<A: View>(_ title: String, isPresented: Binding<Bool>, cancel: String? = "Annuler", @ViewBuilder actions: @escaping () -> A) -> some View {
+    func appConfirm<A: View>(_ title: String, isPresented: Binding<Bool>, cancel: String? = "Cancel", @ViewBuilder actions: @escaping () -> A) -> some View {
         appAlert(title, isPresented: isPresented, cancel: cancel, actions: actions) { EmptyView() }
     }
 }

@@ -12,8 +12,8 @@ struct NorivenFinanceWidget: Widget {
                 .widgetURL(URL(string: "hermesios://open"))
                 .containerBackground(for: .widget) { WidgetBackground() }
         }
-        .configurationDisplayName("Noriven · Finances")
-        .description("Revenu, dépenses et profit du mois, et le MRR.")
+        .configurationDisplayName("Noriven · Finance")
+        .description("Revenue, expenses and profit of the month, and the MRR.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline, .accessoryCircular])
     }
 }

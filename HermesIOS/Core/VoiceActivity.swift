@@ -74,7 +74,7 @@ struct VoiceActivity {
 
     static func isStop(_ text: String, phrases: [String]) -> Bool {
         // Match the native whole-utterance contract. Internal punctuation and
-        // spaces carry meaning; “stop the server” is never an exit command.
+        // spaces carry meaning; “stop the server is never an exit command.
         let punctuation = CharacterSet(charactersIn: ".,!?;: \t\n\"'")
         let utterance = text.trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased().trimmingCharacters(in: punctuation)

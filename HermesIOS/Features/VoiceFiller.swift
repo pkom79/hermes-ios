@@ -1,20 +1,26 @@
 import Foundation
 
-/// Short « I'm on it » phrases, recorded once in the agent's own voice (24 kHz mono 16-bit PCM in the app bundle).
-/// Played from the phone the moment the agent has been silent for a beat, so there is no speech-synthesis round trip.
+/// Prepare short acknowledgments locally so an incoming reply can replace them immediately.
 @MainActor
 enum VoiceFiller {
-    nonisolated static let phrases = ["Je regarde ça.", "Un instant.", "Je vérifie ça."]
-    private static let files = ["regarde", "instant", "verifie"]
-    private static var last = -1
-    nonisolated static let sampleRate = 24000.0
+    nonisolated static let phrases = ["Let me check.", "One moment.", "I’ll check that."]
+    private static var clips: [LocalSpeech.Rendered] = []
+    private static var preparing = false
+    private static var position = 0
 
-    /// A different phrase each time, never the one just used.
-    static func next() -> Data? {
-        var index = Int.random(in: 0..<files.count)
-        if index == last { index = (index + 1) % files.count }
-        last = index
-        guard let url = Bundle.main.url(forResource: files[index], withExtension: "pcm") else { return nil }
-        return try? Data(contentsOf: url)
+    static func prepare() async {
+        guard !preparing, clips.isEmpty else { return }
+        preparing = true
+        defer { preparing = false }
+        let speech = LocalSpeech()
+        for phrase in phrases {
+            if let clip = await speech.render(phrase) { clips.append(clip) }
+        }
+    }
+
+    static func next() -> LocalSpeech.Rendered? {
+        guard !clips.isEmpty else { return nil }
+        defer { position = (position + 1) % clips.count }
+        return clips[position]
     }
 }

@@ -10,11 +10,11 @@ enum PhotoAttachment {
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: 3072
-              ] as CFDictionary) else { throw RPCFailure("Cette photo n’a pas pu être ouverte.") }
+              ] as CFDictionary) else { throw RPCFailure("This photo could not be opened.") }
         let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { throw RPCFailure("Impossible de préparer la photo.") }
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { throw RPCFailure("Could not prepare the photo.") }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { throw RPCFailure("Impossible de préparer la photo.") }
+        guard CGImageDestinationFinalize(destination) else { throw RPCFailure("Could not prepare the photo.") }
         return output as Data
     }
 }

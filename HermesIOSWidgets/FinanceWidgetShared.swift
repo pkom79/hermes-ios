@@ -14,7 +14,7 @@ enum FinanceSample {
         }
         let months = [month("2026-05", 620, 200), month("2026-06", 650, 180), month("2026-07", 520, 160), month("2026-08", 470, 300), month("2026-09", 275, 30), month("2026-10", 248, 161)]
         return WidgetSnapshot(version: 1, currency: "CAD", dataEnvironment: "production", asOf: "2026-10-20", generatedAt: nil, stale: nil,
-                              finance: .init(month: "2026-10", label: "octobre 2026", current: months[5], previous: months[4], months: months),
+                              finance: .init(month: "2026-10", label: "October 2026", current: months[5], previous: months[4], months: months),
                               mrr: .init(value: 528, activeSubscriptions: 197, trialingSubscriptions: 25, month: "2026-09", snapshotDate: "2026-09-09"), projection: nil)
     }()
 }
@@ -57,7 +57,7 @@ struct FinanceWidgetView: View {
     private var empty: some View {
         VStack(spacing: 6) {
             Image(systemName: "chart.bar.xaxis").font(.title2).foregroundStyle(WidgetPalette.accent)
-            Text("Ouvrez Hermès pour charger vos chiffres").font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Text("Open Hermes to load your numbers").font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -67,7 +67,7 @@ struct AccessoryRectangularFinance: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text("Noriven · \(FinanceFormat.shortMonth(snapshot.finance.month))").font(.caption.weight(.semibold))
-            Text("Revenu \(WidgetMoney.whole(snapshot.finance.current.estimatedRevenue))").privacySensitive()
+            Text("Income \(WidgetMoney.whole(snapshot.finance.current.estimatedRevenue))").privacySensitive()
             Text("Profit \(WidgetMoney.whole(snapshot.finance.current.estimatedProfit))").privacySensitive()
         }.font(.caption).frame(maxWidth: .infinity, alignment: .leading)
     }
