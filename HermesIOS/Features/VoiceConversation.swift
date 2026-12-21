@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 import Observation
 
 /// One native conversation. Microphone meters are measured on the audio thread and drive
@@ -34,7 +35,7 @@ final class VoiceConversation {
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var response: Task<Void, Error>?
     @ObservationIgnored private var monitor: Task<Void, Never>?
-    @ObservationIgnored private var interruption: Task<Bool, Never>?
+    @ObservationIgnored private var interruptionTarget: (runtime: String, generation: Int?)?
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var leases: [(path: String, id: String)] = []
     @ObservationIgnored private var sessionID: String?
@@ -50,6 +51,9 @@ final class VoiceConversation {
     @ObservationIgnored private var bargeRequested = false
     @ObservationIgnored private var interruptedTurn = false
     @ObservationIgnored private var liveSTT = false
+    @ObservationIgnored private var volumeGuard = VoiceVolumeGuard()
+    @ObservationIgnored private var warmup: Task<Void, Never>?
+    @ObservationIgnored private var deviceSpeech = false
     // Reply fed by AppModel.speechSink.
     @ObservationIgnored private var reply = VoiceReplyText()
     @ObservationIgnored private let localSpeech = LocalSpeech()
@@ -67,7 +71,7 @@ final class VoiceConversation {
     /// Spoken once when the agent has been working in silence: after a tool starts, or after a slow start.
     private static let holdingLine = "Let me check. "
     private static let holdingToolDelay: TimeInterval = 0.5
-    private static let holdingSlowDelay: TimeInterval = 1.5
+    private static let holdingSlowDelay: TimeInterval = 1.0
 
     init(_ app: AppModel) {
         tools = NativeToolSession(app); sessionID = app.selected?.storedID
@@ -158,6 +162,8 @@ final class VoiceConversation {
         requiresStandardMode = false
         allowsBargeIn = preferences.bargeIn
         liveSTT = preferences.liveTranscription
+        deviceSpeech = preferences.prefersDeviceSpeech && !audio.fixtureEnabled && !VoiceMetrics.shared.silent
+        volumeGuard = VoiceVolumeGuard()
         onset = VoiceActivity(threshold: preferences.threshold, silenceDuration: preferences.endpointSilence)
         ambient = VoiceNoiseFloor()
         try await audio.prepare(); try validate(attempt)
@@ -165,7 +171,8 @@ final class VoiceConversation {
         tools.app.speechSink = { [weak self] event in self?.receiveSpeech(event, attempt: attempt) }
         startMonitoring(attempt)
         // Warm the server's TTS (and local STT) while the user starts speaking.
-        await acquireLeases(attempt)
+        // Acquire leases in parallel with listening, never before the first mic turn.
+        warmup = Task { [weak self] in await self?.acquireLeases(attempt) }
         try validate(attempt)
         // Reopening voice during an admitted turn follows that same turn.
         if tools.app.transcript.running,
@@ -173,7 +180,7 @@ final class VoiceConversation {
             heard = message.text
             turnActive = true; bargeRequested = false
             barge = preferences.bargeIn ? VoiceBargeIn(preferences: preferences, noiseFloor: ambient.value) : nil
-            speechStream.prepare(tools: tools)
+            if !deviceSpeech { speechStream.prepare(tools: tools) }
             openReply(seed: assistantText(after: message.id))
             try await respond(to: message.id, attempt: attempt)
         }
@@ -182,11 +189,22 @@ final class VoiceConversation {
             try validate(attempt)
             let utterance = try await nextUtterance(attempt)
             let words = try await transcribe(utterance, attempt: attempt)
-            if utterance.barge, !words.isEmpty, !utterance.spoken.isEmpty, await Self.isEcho(words, spoken: utterance.spoken + " " + VoiceFiller.phrases.joined(separator: " ")) {
-                // Hermes heard itself: no submit, and the next real turn isn't annotated.
-                interruptedTurn = false
-                if pending.isEmpty, capture == nil, finished.isEmpty { speechStream.stop() }
-                continue
+            if utterance.barge {
+                let echo = await Self.isEcho(words, spoken: utterance.spoken + " " + VoiceFiller.phrases.joined(separator: " "))
+                if words.isEmpty || echo {
+                    // No confirmed speech: keep the server turn alive and follow its answer.
+                    interruptedTurn = false
+                    interruptionTarget = nil
+                    if pending.isEmpty, capture == nil, finished.isEmpty, tools.app.transcript.running,
+                       let message = tools.app.transcript.messages.last(where: { $0.role == "user" }) {
+                        turnActive = true; bargeRequested = false
+                        barge = VoiceBargeIn(preferences: preferences, noiseFloor: ambient.value)
+                        if !deviceSpeech { speechStream.prepare(tools: tools) }
+                        openReply(seed: assistantText(after: message.id))
+                        try await respond(to: message.id, attempt: attempt)
+                    }
+                    continue
+                }
             }
             pending = [pending, words].filter { !$0.isEmpty }.joined(separator: " ")
             if !pending.isEmpty { heard = pending }
@@ -206,7 +224,7 @@ final class VoiceConversation {
             }
             let text = pending; pending = ""
             phase = .thinking; answer = ""
-            speechStream.prepare(tools: tools)
+            if !deviceSpeech { speechStream.prepare(tools: tools) }
             openReply()
             let interrupted = interruptedTurn; interruptedTurn = false
             let message: String
@@ -282,26 +300,24 @@ final class VoiceConversation {
         }
     }
 
-    /// The previous turn must be idle before submitting. A barge-in interrupts it
-    /// (retried once); an unconfirmed interruption keeps the conversation listening.
+    /// Only a transcribed interruption can stop the exact turn heard by the microphone.
     private func settle(_ attempt: UUID) async throws -> Bool {
-        var sent = false
-        if let interruption { sent = await interruption.value; self.interruption = nil }
+        let target = interruptionTarget
+        interruptionTarget = nil
+        try validate(attempt)
+        if interruptedTurn, let target, tools.app.transcript.running,
+           target.runtime == tools.app.selected?.runtimeID,
+           target.generation == tools.app.transcript.executionGeneration {
+            _ = await sendInterrupt()
+        }
         let started = ProcessInfo.processInfo.systemUptime
-        var deadline = started + 8
-        var attempts = sent ? 1 : 0
+        let deadline = started + 8
         while tools.app.transcript.running || tools.app.sending {
             try validate(attempt)
             if bargeRequested { return false }
             let now = ProcessInfo.processInfo.systemUptime
-            if interruptedTurn, tools.app.transcript.running, attempts < 2, attempts == 0 || now >= deadline {
-                attempts += 1
-                _ = await sendInterrupt()
-                deadline = ProcessInfo.processInfo.systemUptime + 8
-                continue
-            }
             if now >= deadline {
-                notice = "Hermes has not yet completed her previous answer. Your sentence has not been sent. it remains displayed here."
+                notice = "The previous reply is still running. Your new message was not sent."
                 return false
             }
             if now - started > 1, notice == nil { notice = Self.busyNotice }
@@ -341,7 +357,7 @@ final class VoiceConversation {
             if let failure = audio.failure { throw RPCFailure(failure) }
             let transcript = tools.app.transcript
             let now = ProcessInfo.processInfo.systemUptime
-            if !holdingLine, VoiceMetrics.shared.holdingLineEnabled, !isLive, !awaitingUser, reply.display.isEmpty, !speechStream.hasAudio, !audio.playing {
+            if !holdingLine, VoiceMetrics.shared.holdingLineEnabled, !isLive, !awaitingUser, transcript.approval == nil, transcript.credential == nil, transcript.clarification == nil, reply.display.isEmpty, !speechStream.hasAudio, !audio.playing {
                 if toolSince == nil, transcript.toolSteps.contains(where: { $0.state == .running }) { toolSince = now }
                 let toolWaited = toolSince.map { now - $0 >= Self.holdingToolDelay } ?? false
                 if toolWaited || now - turnStart >= Self.holdingSlowDelay {
@@ -351,7 +367,16 @@ final class VoiceConversation {
             if transcript.approval != nil || transcript.clarification != nil || transcript.credential != nil {
                 if !awaitingUser {
                     awaitingUser = true; phase = .waiting; notice = Self.waitingNotice
-                    if !announced { announced = true; speechStream.send("\n\nI'm waiting for your answer in the app chat.\n\n") }
+                    if !announced {
+                        announced = true
+                        if deviceSpeech {
+                            if let clip = await localSpeech.render(Self.waitingNotice) {
+                                try validate(attempt)
+                                try await playLocal(clip, attempt: attempt)
+                                phase = .waiting
+                            }
+                        } else { speechStream.send("\n\nI'm waiting for your answer in the app chat.\n\n") }
+                    }
                 }
             } else if awaitingUser {
                 awaitingUser = false; phase = .thinking
@@ -362,8 +387,9 @@ final class VoiceConversation {
             if transcript.running || tools.app.sending || awaitingUser { idleSince = nil }
             else if let since = idleSince, now - since >= 1.5 {
                 // Completed without a live `message.complete` (reconnect, replay).
-                speechStream.send(reply.finish(assistantText(after: message)))
-                speechStream.finish(); answer = reply.display
+                let rest = reply.finish(assistantText(after: message))
+                if !deviceSpeech { speechStream.send(rest); speechStream.finish() }
+                answer = reply.display
                 break
             } else if idleSince == nil { idleSince = now }
             guard now < deadline else { throw VoiceTurnIssue("Hermes is still working. Find her answer in the chat.") }
@@ -377,7 +403,16 @@ final class VoiceConversation {
         let text = reply.display
         answer = text
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw VoiceTurnIssue("Hermes did not return a reply to read.") }
-        while !speechStream.needsFallback && !speechStream.drained {
+        // Skip the Edge network round trip for default speech. A selected server voice
+        // retains its existing streaming path. If local rendering fails, use the server.
+        if deviceSpeech, let rendered = await localSpeech.render(text) {
+            try validate(attempt)
+            try await playLocal(rendered, attempt: attempt)
+            VoiceMetrics.shared.mark(.playbackEnd)
+            VoiceMetrics.shared.finish(profile: tools.profile)
+            return
+        }
+        while !deviceSpeech && !speechStream.needsFallback && !speechStream.drained {
             try await Task.sleep(for: .milliseconds(50)); try validate(attempt)
             if speechStream.hasAudio { phase = .speaking }
             if let failure = audio.failure { throw RPCFailure(failure) }
@@ -424,9 +459,16 @@ final class VoiceConversation {
             throw VoiceTurnIssue("The voice of the server is unavailable. The answer remains in the chat.")
         }
         try validate(attempt)
+        try await playLocal(rendered, attempt: attempt)
+    }
+
+    private func playLocal(_ rendered: LocalSpeech.Rendered, attempt: UUID) async throws {
+        VoiceMetrics.shared.mark(.firstPCM)
         let engine = audio.engine, id = UUID()
         try engine.reservePlayback(id)
         try await engine.preparePCM(sampleRate: rendered.sampleRate, id: id)
+        phase = .speaking
+        VoiceMetrics.shared.mark(.playbackStart)
         _ = try await engine.enqueuePCM(rendered.pcm, sampleRate: rendered.sampleRate, id: id)
         try await engine.finishPCM(id: id)
         try validate(attempt); phase = .speaking
@@ -455,7 +497,7 @@ final class VoiceConversation {
     private func openReply(seed: String = "") {
         reply = VoiceReplyText(seed: seed); replyStatus = nil; replyOpen = true
         answer = seed
-        if !isLive { speechStream.send(seed) }
+        if !isLive && !deviceSpeech { speechStream.send(seed) }
     }
 
     private func closeTurn() {
@@ -469,7 +511,7 @@ final class VoiceConversation {
         case .delta(_, let text):
             VoiceMetrics.shared.mark(.firstDelta)
             let spoken = reply.append(text)
-            if isLive { emitLive(done: false) } else { if !spoken.isEmpty { VoiceMetrics.shared.mark(.firstTextToTTS) }; speechStream.send(spoken) }
+            if isLive { emitLive(done: false) } else if !deviceSpeech { if !spoken.isEmpty { VoiceMetrics.shared.mark(.firstTextToTTS) }; speechStream.send(spoken) }
             answer = reply.display
         case .complete(_, let text, let status):
             VoiceMetrics.shared.mark(.replyComplete)
@@ -477,7 +519,7 @@ final class VoiceConversation {
             replyStatus = status
             let rest = reply.finish(status == "error" ? "" : text)
             if isLive { emitLive(done: true) }
-            else {
+            else if !deviceSpeech {
                 if status != "error" { speechStream.send(rest) }
                 speechStream.finish()
             }
@@ -538,12 +580,17 @@ final class VoiceConversation {
             onset.adapt(noiseFloor: ambient.value)
         }
         guard !awaitingUser else { return }
+        let changingVolume = volumeGuard.suppressesBargeIn(volume: AVAudioSession.sharedInstance().outputVolume, now: frame.time)
         if turnActive {
             guard var detector = barge else { return }
+            if changingVolume {
+                barge = VoiceBargeIn(preferences: preferences, noiseFloor: ambient.value)
+                return
+            }
             let tripped = detector.sample(frame, playing: playing)
             barge = detector
             if tripped { interruptForSpeech(attempt) }
-        } else if phase != .ready {
+        } else if phase != .ready && !changingVolume {
             _ = onset.sample(frame)
             if onset.hasSpeech { beginUtterance(barge: false, spoken: "", attempt: attempt) }
         }
@@ -585,7 +632,7 @@ final class VoiceConversation {
         finished.append(utterance)
         if !turnActive { phase = .transcribing }
         // Warm the reply's speech socket while the words are transcribed.
-        speechStream.prepare(tools: tools)
+        if !deviceSpeech { speechStream.prepare(tools: tools) }
     }
 
     private func dropCapture() {
@@ -603,7 +650,9 @@ final class VoiceConversation {
         bargeRequested = true; barge = nil
         if running || speaking || replyOpen { interruptedTurn = true }
         speechStream.stop(); audio.stopPlayback(); response?.cancel()
-        if running { interruption = Task { await self.sendInterrupt() } }
+        if running, let runtime = tools.app.selected?.runtimeID {
+            interruptionTarget = (runtime, tools.app.transcript.executionGeneration)
+        }
         beginUtterance(barge: true, spoken: spoken, attempt: attempt)
     }
 
@@ -865,6 +914,7 @@ final class VoiceConversation {
     }
     private func acquireLeases(_ attempt: UUID) async {
         for path in ["/api/audio/tts-lease", "/api/audio/stt-lease"] {
+            guard !Task.isCancelled, generation == attempt else { return }
             let id = "ios-" + UUID().uuidString
             leases.append((path, id))
             _ = try? await tools.request(path, method: "POST", body: ["lease": .string(id), "active": true])
@@ -872,6 +922,7 @@ final class VoiceConversation {
         }
     }
     private func releaseLeases() {
+        warmup?.cancel(); warmup = nil
         let held = leases; leases = []
         let tools = tools
         for lease in held {
@@ -883,7 +934,7 @@ final class VoiceConversation {
         live?.close(); live = nil; liveTranscript = VoiceLiveTranscript()
         stopTimer?.cancel(); stopTimer = nil
         monitor?.cancel(); monitor = nil; response?.cancel(); response = nil
-        interruption?.cancel(); interruption = nil
+        interruptionTarget = nil
         dropCapture()
         for utterance in finished { utterance.transcriber?.cancel(); utterance.recording?.cancel(); utterance.end() }
         finished.removeAll()

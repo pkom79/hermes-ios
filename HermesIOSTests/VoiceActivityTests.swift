@@ -79,3 +79,24 @@ final class VoiceActivityTests: XCTestCase {
         XCTAssertFalse(VoiceActivity.isStop("!!!", phrases: [""]))
     }
 }
+
+extension VoiceActivityTests {
+    func testDictationWaveformTracksRealLevelsAndAgesOutSamples() {
+        var meter = DictationMeter()
+        XCTAssertEqual(meter.levels, Array(repeating: 0, count: 64))
+        meter.push(rms: 32767)
+        meter.push(rms: 3276.7)
+        XCTAssertEqual(meter.levels[62], 1, accuracy: 0.0001)
+        XCTAssertEqual(meter.levels[63], sqrt(0.099 / 0.999), accuracy: 0.0001)
+        for sample in [Double.nan, .infinity, -1, 30] { meter.push(rms: sample) }
+        XCTAssertTrue(meter.levels.suffix(4).allSatisfy { $0 == 0 })
+        for _ in 0..<60 { meter.push(rms: 0) }
+        XCTAssertEqual(meter.levels, Array(repeating: 0, count: 64))
+    }
+
+    func testDictationClockUsesMinutesAndPaddedSeconds() {
+        XCTAssertEqual(DictationMeter.elapsed(0), "0:00")
+        XCTAssertEqual(DictationMeter.elapsed(59.98), "0:59")
+        XCTAssertEqual(DictationMeter.elapsed(61), "1:01")
+    }
+}

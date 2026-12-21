@@ -5,6 +5,7 @@ struct VoicePreferences {
     let silenceDuration: Double
     let stopPhrases: [String]
     let isGPTLive: Bool
+    let prefersDeviceSpeech: Bool
     let bargeIn: Bool
     let bargeInGraceSeconds: Double
     let bargeInThresholdMultiplier: Double
@@ -17,7 +18,9 @@ struct VoicePreferences {
     /// Any value the user configured explicitly wins, like the desktop's silence window.
     var endpointSilence: Double { silenceDuration == 3 ? 0.55 : silenceDuration }
 
-    init(_ voice: JSONValue, stt: JSONValue = .null) {
+    init(_ voice: JSONValue, stt: JSONValue = .null, tts: JSONValue = .null) {
+        let provider = tts["provider"].string.lowercased()
+        prefersDeviceSpeech = (provider.isEmpty || provider == "edge") && tts["edge"]["voice"].string.isEmpty
         threshold = Self.number(voice["silence_threshold"], default: 200, range: 1...32767)
         silenceDuration = Self.number(voice["silence_duration"], default: 3, range: 0.3...30)
         maxRecordingSeconds = Self.number(voice["max_recording_seconds"], default: 120, range: 5...300)
@@ -69,7 +72,7 @@ struct NativeVoiceAPI {
     func preferences() async throws -> VoicePreferences {
         let response = try await request("config.get", ["key": "full"], true)
         // Keep only non-secret voice preferences; don't retain the full config.
-        return VoicePreferences(response["config"]["voice"], stt: response["config"]["stt"])
+        return VoicePreferences(response["config"]["voice"], stt: response["config"]["stt"], tts: response["config"]["tts"])
     }
 
     func transcribe(_ recording: Data, mimeType: String) async throws -> String {

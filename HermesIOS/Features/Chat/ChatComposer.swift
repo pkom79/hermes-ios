@@ -65,51 +65,144 @@ struct ChatComposer: View, Equatable {
     let attach: (AttachChoice) -> Void
     let willSend: () -> Void
 
-    @State private var audio = PhoneAudio()
-    @State private var recording = false
-    @State private var processing = false
+    private enum Phase: Equatable { case idle, preparing, recording(Date), transcribing }
+    @State private var phase = Phase.idle
+    @State private var operation: Task<Void, Never>?
+    @State private var audio: PhoneAudio?
     @State private var sideOpen = false
+    @State private var sideTarget: String?
     @State private var captureID = UUID()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
+    private var active: Bool { phase != .idle }
+    private var canAsk: Bool { model.selected?.runtimeID.isEmpty == false && !model.demo }
+
     private func cancelRecording() {
-        guard recording || processing else { return }
         captureID = UUID()
-        audio.cleanup()
-        recording = false
-        processing = false
+        operation?.cancel()
+        operation = nil
+        audio?.cleanup()
+        audio = nil
+        phase = .idle
     }
 
-    @MainActor private func dictate() async {
-        guard !processing else { return }
+    private func startRecording() {
+        guard !active, !model.voiceActive, model.state == .connected else { return }
         let context = model.attachmentContext
+        let id = UUID()
+        captureID = id
+        let recorder = PhoneAudio()
+        #if DEBUG
+        recorder.fixture = ProcessInfo.processInfo.arguments.contains("--voice-fixture") && model.activeConnection?.endpoint.baseURL.host == "127.0.0.1"
+        #endif
+        audio = recorder
+        phase = .preparing
+        attachOpen = false
+        model.chatError = nil
+        operation = Task { @MainActor in
+            do {
+                _ = try await recorder.startCapture(includePreRoll: false)
+                guard id == captureID, context == model.attachmentContext else { recorder.cleanup(); return }
+                recorder.listeningStarted()
+                phase = .recording(Date())
+            } catch {
+                guard id == captureID else { return }
+                cancelRecording()
+                model.chatError = error.localizedDescription
+            }
+        }
+    }
+
+    private func finishRecording() {
+        guard case .recording = phase, let recorder = audio else { return }
         let id = captureID
-        processing = true
-        defer { if id == captureID { processing = false } }
-        do {
-            if recording {
-                recording = false
-                let tools = NativeToolSession(model)
-                let data = try await audio.finish()
-                audio.cleanup()
+        let context = model.attachmentContext
+        let tools = NativeToolSession(model)
+        phase = .transcribing
+        operation = Task { @MainActor in
+            defer { if id == captureID { audio = nil; operation = nil; phase = .idle } }
+            do {
+                let data = try await recorder.finish()
+                recorder.cleanup()
+                try Task.checkCancellation()
                 let api = NativeVoiceAPI { path, body, rpc in
                     try await tools.request(path, method: "POST", body: body, rpc: rpc)
                 }
-                let words = try await api.transcribe(data, mimeType: audio.mimeType)
-                guard captureID == id, context == model.attachmentContext else { return }
+                let words = try await api.transcribe(data, mimeType: recorder.mimeType)
+                guard id == captureID, context == model.attachmentContext else { return }
                 guard !words.isEmpty else { throw RPCFailure("No speech detected. Try again.") }
-                model.draft += (model.draft.isEmpty ? "" : " ") + words
+                model.draft += (model.draft.last?.isWhitespace == false ? " " : "") + words
                 model.draftChanged()
-            } else {
-                _ = try await audio.startCapture(includePreRoll: false)
-                guard captureID == id, context == model.attachmentContext else { audio.cleanup(); return }
-                recording = true
+            } catch {
+                guard id == captureID else { return }
+                recorder.cleanup()
+                model.chatError = error.localizedDescription
             }
-        } catch {
-            guard id == captureID else { return }
-            audio.cleanup()
-            recording = false
-            model.chatError = error.localizedDescription
+        }
+    }
+
+    private func openSide(_ target: String?) {
+        focused.wrappedValue = false
+        attachOpen = false
+        sideTarget = target
+        sideOpen = true
+    }
+
+    private var toolbarTransition: AnyTransition {
+        guard !reduceMotion else { return .identity }
+        return .asymmetric(
+            insertion: .modifier(active: ToolbarTilt(angle: -90), identity: ToolbarTilt(angle: 0)),
+            removal: .modifier(active: ToolbarTilt(angle: 90), identity: ToolbarTilt(angle: 0))
+        ).combined(with: .opacity)
+    }
+
+    private var dictationBar: some View {
+        HStack(spacing: 4) {
+            Button(action: cancelRecording) {
+                Image(systemName: "xmark").font(.title3).foregroundStyle(.primary).frame(width: 44, height: 44)
+            }.accessibilityLabel("Cancel dictation")
+            if case .recording(let start) = phase, let audio {
+                DictationWaveform(audio: audio, start: start)
+            } else {
+                Text(phase == .preparing ? "Preparing" : "Transcribing")
+                    .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            }
+            Button(action: finishRecording) {
+                Group {
+                    if case .recording = phase {
+                        Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(.white)
+                            .frame(width: 34, height: 34).background(AppTheme.blue, in: Circle())
+                    } else { ProgressView().controlSize(.small) }
+                }.frame(width: 44, height: 44)
+            }.accessibilityLabel("Finish dictation").disabled(phase == .preparing || phase == .transcribing)
+            if state.running { sendButton.disabled(model.controlBusy) }
+        }.buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var sideRow: some View {
+        let items = model.sideQuestions[model.attachmentContext] ?? []
+        if !items.isEmpty {
+            HStack(spacing: 8) {
+                Label("Side chats", systemImage: "bubble.left.and.bubble.right")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize()
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(items, id: \.id) { item in
+                            Button { openSide(item.id) } label: {
+                                HStack(spacing: 6) {
+                                    if model.transcript.sideReplies[item.id] == nil && model.sideAnswers[model.attachmentContext]?[item.id] == nil {
+                                        Circle().fill(AppTheme.accent).frame(width: 6, height: 6)
+                                    }
+                                    Text(item.question).lineLimit(1)
+                                }.font(.caption).padding(.horizontal, 11).padding(.vertical, 7)
+                                    .background(Color.secondary.opacity(0.11), in: Capsule())
+                                    .frame(maxWidth: 192, minHeight: 44)
+                            }.buttonStyle(.plain).accessibilityLabel("Open side chat: " + item.question)
+                        }
+                    }.fixedSize(horizontal: true, vertical: false)
+                }
+            }
         }
     }
 
@@ -126,21 +219,12 @@ struct ChatComposer: View, Equatable {
                     }.accessibilityHint("Guide the current run")
                         .disabled(!canDirect || model.transcript.executionGeneration == nil)
                 }
-                if let chat = model.selected, !chat.runtimeID.isEmpty, !model.demo {
-                    Button { focused.wrappedValue = false; sideOpen = true } label: {
-                        Label("Side chat", systemImage: "bubble.left.and.bubble.right")
-                    }.disabled(recording || processing)
-                }
-                if !state.running && showsSend {
-                    Button { present(.voice) } label: { Label("Voice", systemImage: "waveform") }
-                        .disabled(state.voiceDisabled || recording || processing)
-                }
             }.font(.subheadline.weight(.medium)).frame(minHeight: 44).padding(.horizontal, 6)
         }
     }
 
     private var canDirect: Bool {
-        !model.controlBusy && !state.sending && !recording && !processing && state.attachments.isEmpty &&
+        !model.controlBusy && !state.sending && !active && state.attachments.isEmpty &&
         model.state == .connected && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -159,19 +243,17 @@ struct ChatComposer: View, Equatable {
                         .font(.caption.weight(.medium)).padding(.horizontal, 6)
                 }
             }
-            if recording {
-                HStack {
-                    Label("Listening…", systemImage: "waveform").foregroundStyle(.red)
-                    Spacer()
-                    Button("Cancel") { cancelRecording() }
-                }.font(.subheadline).padding(.horizontal, 10)
-            } else if processing { ProgressView("Processing voice…").font(.caption) }
-            else if model.selected != nil || showsSend { turnActions }
-            if state.attachOpen {
-                AttachPanel(attached: state.attachments.count, limit: 4, choose: attach)
+            if !active {
+                sideRow
+                if state.running && model.sharedSession { turnActions }
+            }
+            if state.attachOpen && !active {
+                AttachPanel(attached: state.attachments.count, limit: 4, choose: attach,
+                            newSide: canAsk ? { openSide(nil) } : nil,
+                            voice: state.voiceDisabled ? nil : { attachOpen = false; present(.voice) })
                     .transition(.scale(scale: 0.86, anchor: .bottomLeading).combined(with: .opacity))
             }
-            if model.draft.hasSuffix("@") {
+            if !active && model.draft.hasSuffix("@") {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(model.profiles) { agent in
@@ -208,22 +290,29 @@ struct ChatComposer: View, Equatable {
                             .accessibilityLabel("Close Message")
                     }.foregroundStyle(AppTheme.accent).padding(.leading, 8).accessibilityIdentifier("chat-error")
                 }
-                HStack(alignment: .bottom, spacing: 2) {
-                    messageActions
-                    TextField("Ask \(state.agentTitle)", text: $model.draft, axis: .vertical)
-                        .lineLimit(1...6).font(.body).focused(focused)
-                        .padding(.vertical, 8).frame(minHeight: 44)
-                        .accessibilityIdentifier("chat-composer")
-                    if !model.demo {
-                        Button { Task { await dictate() } } label: {
-                            Image(systemName: recording ? "checkmark.circle.fill" : "mic")
-                                .font(.title3).foregroundStyle(recording ? Color.red : AppTheme.accent)
-                                .frame(width: 44, height: 44).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel(recording ? "Finish dictation" : "Dictate message")
-                            .disabled(processing || (!recording && (model.voiceActive || state.sending || model.state != .connected)))
+                ZStack {
+                    if active {
+                        dictationBar.transition(toolbarTransition)
+                    } else {
+                        HStack(alignment: .bottom, spacing: 2) {
+                            messageActions
+                            TextField("Ask \(state.agentTitle)", text: $model.draft, axis: .vertical)
+                                .lineLimit(1...6).font(.body).focused(focused)
+                                .padding(.vertical, 8).frame(minHeight: 44)
+                                .accessibilityIdentifier("chat-composer")
+                            if !model.demo {
+                                Button(action: startRecording) {
+                                    Image(systemName: "mic")
+                                        .font(.title3).foregroundStyle(Color.primary)
+                                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                                }.buttonStyle(.plain).accessibilityLabel("Start dictation")
+                                    .disabled(model.voiceActive || state.sending || model.state != .connected)
+                            }
+                            trailingButton.disabled(model.controlBusy)
+                        }.transition(toolbarTransition)
                     }
-                    trailingButton.disabled(recording || processing || model.controlBusy)
                 }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: active)
             }.padding(.horizontal, 6).padding(.vertical, 4)
                 .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(AppTheme.line))
@@ -237,7 +326,7 @@ struct ChatComposer: View, Equatable {
                 .accessibilityIdentifier("composer-surface")
         }.padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 8).frame(maxWidth: 750).frame(maxWidth: .infinity)
             .animation(.spring(response: 0.34, dampingFraction: 0.8), value: state.attachOpen)
-            .sheet(isPresented: $sideOpen) { SideQuestionsView(model: model) }
+            .sheet(isPresented: $sideOpen) { SideQuestionsView(target: sideTarget, model: model) }
             .onChange(of: model.attachmentContext) { _, _ in cancelRecording(); sideOpen = false }
             .onChange(of: scenePhase) { _, phase in if phase == .background { cancelRecording() } }
             .onDisappear { cancelRecording() }
@@ -294,6 +383,7 @@ struct ChatComposer: View, Equatable {
 }
 
 private struct SideQuestionsView: View {
+    let target: String?
     @Bindable var model: AppModel
     @Environment(\.dismiss) private var dismiss
 
@@ -301,20 +391,26 @@ private struct SideQuestionsView: View {
         let key = model.attachmentContext
         let text = Binding(get: { model.sideDrafts[key] ?? "" }, set: { model.sideDrafts[key] = $0 })
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("Ask about the main chat without interrupting it. Each question uses the main conversation as context. Side replies stay here for this session.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    ForEach(model.sideQuestions[key] ?? [], id: \.id) { item in
-                        Text(item.question).font(.headline)
-                        if let answer = model.transcript.sideReplies[item.id] ?? model.sideAnswers[key]?[item.id] {
-                            MarkdownText(text: answer.isEmpty ? "No reply returned." : answer).textSelection(.enabled)
-                        } else {
-                            Label("Waiting for a side reply", systemImage: "clock").font(.subheadline)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text("Ask about the main chat without interrupting it. Each question uses the main conversation as context. Side replies stay here for this session.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        ForEach(model.sideQuestions[key] ?? [], id: \.id) { item in
+                            Text(item.question).font(.headline).id(item.id)
+                            if let answer = model.transcript.sideReplies[item.id] ?? model.sideAnswers[key]?[item.id] {
+                                MarkdownText(text: answer.isEmpty ? "No reply returned." : answer).textSelection(.enabled)
+                            } else {
+                                Label("Waiting for a side reply", systemImage: "clock").font(.subheadline)
+                            }
+                            Divider()
                         }
-                        Divider()
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                }
+                .onAppear { if let id = target ?? model.sideQuestions[key]?.last?.id { proxy.scrollTo(id, anchor: .top) } }
+                .onChange(of: model.sideQuestions[key]?.last?.id) { _, id in
+                    if let id { proxy.scrollTo(id, anchor: .top) }
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 HStack {
@@ -330,6 +426,55 @@ private struct SideQuestionsView: View {
             .alert("Side chat", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
                 Button("OK") { model.notice = nil }
             } message: { Text(model.notice ?? "") }
+        }
+    }
+}
+
+private struct ToolbarTilt: ViewModifier {
+    let angle: Double
+    func body(content: Content) -> some View {
+        content.rotation3DEffect(.degrees(angle), axis: (x: 1, y: 0, z: 0), perspective: 0.25)
+    }
+}
+
+private struct DictationWaveform: View {
+    let audio: PhoneAudio
+    let start: Date
+    @State private var meter = DictationMeter()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 8) {
+            GeometryReader { proxy in
+                let count = max(1, min(meter.levels.count, Int(proxy.size.width / 5)))
+                HStack(spacing: 0) {
+                    ForEach(0..<count, id: \.self) { index in
+                        let level = meter.levels[meter.levels.count - count + index]
+                        Capsule().fill(.primary.opacity(0.22 + level * 0.78))
+                            .frame(width: 2, height: 2 + 30 * level)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }.animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: meter)
+            }.frame(height: 32).accessibilityHidden(true)
+            TimelineView(.periodic(from: start, by: 1)) { tick in
+                Text(DictationMeter.elapsed(tick.date.timeIntervalSince(start)))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .accessibilityLabel("Recording time")
+            }.fixedSize()
+        }.frame(height: 44)
+        .task {
+            var peak = 0.0
+            var duration = 0.0
+            for await frame in audio.levels() {
+                guard !Task.isCancelled else { return }
+                peak = max(peak, frame.rms)
+                duration += frame.duration
+                if duration >= 0.05 {
+                    meter.push(rms: peak)
+                    duration = 0
+                    peak = 0
+                }
+            }
         }
     }
 }

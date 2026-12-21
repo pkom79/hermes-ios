@@ -83,3 +83,12 @@ final class VoicePreferencesTests: XCTestCase {
         XCTAssertFalse(submitted)
     }
 }
+
+extension VoicePreferencesTests {
+    func testFastSpeechKeepsConfiguredVoices() {
+        XCTAssertTrue(VoicePreferences([:]).prefersDeviceSpeech)
+        XCTAssertTrue(VoicePreferences([:], tts: ["provider": "edge"]).prefersDeviceSpeech)
+        XCTAssertFalse(VoicePreferences([:], tts: ["provider": "edge", "edge": ["voice": "custom"]]).prefersDeviceSpeech)
+        XCTAssertFalse(VoicePreferences([:], tts: ["provider": "openai"]).prefersDeviceSpeech)
+    }
+}

@@ -11,3 +11,9 @@ Profile avatars use the active server’s profile name as the identity, even whe
 The Cobalt icon uses a white wing on a blue gradient. Tools → App → Opening screen selects Last chat (default), Workspace or Agents. Apply the choice only at launch. Notification and voice destinations take priority.
 
 The microphone records an editable draft and never sends by itself. The waveform starts a voice conversation. During a run, Queue saves the next turn and Steer addresses the current run. Side chat asks separate questions about the main conversation. Approval cards take precedence over the generic waiting indicator. A stale control must never be retried automatically against a newer run.
+
+During dictation the composer swaps its input row for Cancel, a live monochrome waveform, elapsed time and a cobalt confirmation button. Preparing and transcribing stay inline with Cancel available. A checkmark confirms transcription into the draft. The waveform button starts a separate voice conversation. Reserve error colors for real failures.
+
+Start a side question from the plus menu in an open conversation. Show a horizontally scrolling Side chats row only for submitted questions belonging to the current chat. Each pill opens its own question in the side panel. The small dot means the reply is pending.
+
+Keep voice mode visually unchanged. Warm up speech services while listening. For standard calls without a custom voice, prefer iPhone speech for the default Edge route. Volume steps clear interruption evidence while playback continues. Require a nonempty, non-echo transcript before stopping a running server turn.

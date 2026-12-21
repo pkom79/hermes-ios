@@ -31,9 +31,8 @@ final class VoiceMetrics {
         let wall = Date()
     }
 
-    /// The recorded « Je regarde ça fillers. Off: they were generic and often out of place in the conversation.
-    /// Turned on only by the bench (`--bench-hold`) to measure what they hide.
-    var holdingLineEnabled = false
+    /// A short local acknowledgement covers slow first tokens without an extra model request.
+    var holdingLineEnabled = true
     /// Bench without speech synthesis: the turn ends when the reply text is complete (quiet, and no TTS quota used).
     var silent = false
     /// Free label attached to every turn (the bench sets the scenario here).
