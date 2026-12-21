@@ -28,6 +28,14 @@ struct ApprovalCard: View, Equatable {
                     Text("Tool: \(payload["tool_name"].string)").font(.caption2).foregroundStyle(.secondary)
                 }
             }
+            if payload["deadline_at"].double > 0 {
+                HStack {
+                    Text("Time to respond")
+                    let end = Date(timeIntervalSince1970: payload["deadline_at"].double)
+                    let start = Date(timeIntervalSince1970: payload["created_at"].double)
+                    Text(timerInterval: min(start, end)...end, countsDown: true).monospacedDigit()
+                }.font(.caption).foregroundStyle(.secondary)
+            }
             if !payload["command"].string.isEmpty {
                 Text(payload["command"].string).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
             }

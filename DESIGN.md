@@ -9,3 +9,5 @@ Use English for labels, permission prompts, errors and voice feedback. Preserve 
 Profile avatars use the active server’s profile name as the identity, even when two agents share a title. Render the entire image inside a softly rounded square. Reserve the wing for Hermes branding and the default agent without a custom avatar. Pull down in Agents to reload changed images.
 
 The Cobalt icon uses a white wing on a blue gradient. Tools → App → Opening screen selects Last chat (default), Workspace or Agents. Apply the choice only at launch. Notification and voice destinations take priority.
+
+The microphone records an editable draft and never sends by itself. The waveform starts a voice conversation. During a run, Queue saves the next turn and Steer addresses the current run. Side chat asks separate questions about the main conversation. Approval cards take precedence over the generic waiting indicator. A stale control must never be retried automatically against a newer run.

@@ -740,6 +740,7 @@ final class AppModel {
         try validate()
         if canReplay && runtime == chat.runtimeID && !replay["truncated"].bool && !heldOverflow && replay["epoch"].string == socket.epoch {
             let events = held.drain(replayed: replay["events"].array, after: transcript.lastSequence, session: runtime)
+            transcript.restoreControls(response)
             for event in events { transcript.apply(event) }
             // Queue copy only; a live approval arrives as a server request (syncServerRequests).
             if !response["pending_approval"].isNull, transcript.approval?["rpc_id"].isNull != false { transcript.approval = response["pending_approval"] }
@@ -941,6 +942,7 @@ final class AppModel {
             draft = ""; workspace.drafts[draftKey] = ""; workspace.drafts[originalDraftKey] = ""
             attachmentDrafts[draftKey] = nil
         }
+        transcript.executionGeneration = nil
         transcript.toolSteps = []; transcript.running = true; transcript.activity = "Thinking…"; transcript.failure = nil
         await persistNow()
         do {
@@ -987,16 +989,79 @@ final class AppModel {
         return optimistic.id
     }
 
+    var controlBusy = false
+    var sideQuestions: [String: [(id: String, question: String)]] = [:]
+    var sideAnswers: [String: [String: String]] = [:]
+    var sideDrafts: [String: String] = [:]
+    var sharedSession: Bool { socket?.sessionAuthority == true }
+
+    func askSideQuestion() async {
+        let context = attachmentContext
+        let text = (sideDrafts[context] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let chat = selected, !chat.runtimeID.isEmpty, let socket, !controlBusy, !text.isEmpty else { return }
+        controlBusy = true
+        defer { controlBusy = false }
+        do {
+            let response = try await socket.call("prompt.btw", ["session_id": .string(chat.runtimeID), "text": .string(text)], sessionProfile: chat.profile)
+            let id = response["task_id"].string
+            guard !id.isEmpty else { throw RPCFailure("Hermes did not confirm the side question.") }
+            sideQuestions[context, default: []].append((id, text))
+            if sideDrafts[context]?.trimmingCharacters(in: .whitespacesAndNewlines) == text { sideDrafts[context] = "" }
+        } catch { notice = error.localizedDescription }
+    }
+
+    func directTurn(steer: Bool) async {
+        let original = draft
+        let text = original.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, attachments.isEmpty, let chat = selected, let socket,
+              transcript.running, !sending, !controlBusy, socket.sessionAuthority, state == .connected else { return }
+        let selection = selectionGeneration
+        controlBusy = true
+        defer { controlBusy = false }
+        do {
+            let params: JSONValue = steer
+                ? try Transcript.control(chat.runtimeID, generation: transcript.executionGeneration, authority: true, text: text)
+                : ["session_id": .string(chat.runtimeID), "text": .string(text), "queued": true]
+            let result = try await socket.call(steer ? "session.steer" : "prompt.submit", params, sessionProfile: chat.profile)
+            guard selection == selectionGeneration else { return }
+            let status = result["status"].string
+            if steer {
+                guard ["queued", "redirected"].contains(status) else { throw RPCFailure("Hermes did not confirm the steering instruction. Check the chat before retrying.") }
+                toast = "Steering instruction accepted"
+            } else {
+                guard ["queued", "started"].contains(status) || (status == "terminal" && result["outcome"].string == "completed") else {
+                    throw RPCFailure("Delivery is unconfirmed. Check the chat before retrying.")
+                }
+                toast = status == "queued" ? "Queued for the next turn" : "Message accepted"
+            }
+            if draft == original { draft = ""; draftChanged() }
+            chatError = nil
+        } catch { if selection == selectionGeneration { controlFailure(error) } }
+    }
+
+    private func controlFailure(_ error: Error) {
+        if let rpc = error as? RPCFailure, rpc.reason == "stale_generation" || rpc.message == "stale_generation" {
+            chatError = "The run changed. Refreshing the conversation. Your draft is saved."
+            reattachSelected()
+        } else { chatError = error.localizedDescription }
+    }
+
     func interrupt() async {
-        guard let selected, let socket else { return }
-        do { _ = try await socket.call("session.interrupt", ["session_id": .string(selected.runtimeID)], sessionProfile: selected.profile) }
-        catch { chatError = error.localizedDescription }
+        guard let selected, let socket, !controlBusy, transcript.running else { return }
+        let selection = selectionGeneration
+        controlBusy = true
+        defer { controlBusy = false }
+        do {
+            let params = try Transcript.control(selected.runtimeID, generation: transcript.executionGeneration, authority: socket.sessionAuthority)
+            _ = try await socket.call("session.interrupt", params, sessionProfile: selected.profile)
+            if selection == selectionGeneration { chatError = nil }
+        } catch { if selection == selectionGeneration { controlFailure(error) } }
     }
 
     func interruptVoice(connectionID: UUID?, profile expected: String, runtimeID: String) async throws {
         guard activeConnection?.id == connectionID, profile == expected,
               selected?.runtimeID == runtimeID, state == .connected, let socket else { throw CancellationError() }
-        _ = try await socket.call("session.interrupt", ["session_id": .string(runtimeID)], sessionProfile: expected, timeout: 10)
+        _ = try await socket.call("session.interrupt", try Transcript.control(runtimeID, generation: transcript.executionGeneration, authority: socket.sessionAuthority), sessionProfile: expected, timeout: 10)
         try Task.checkCancellation()
         guard activeConnection?.id == connectionID, profile == expected, selected?.runtimeID == runtimeID else { throw CancellationError() }
     }
@@ -1017,7 +1082,11 @@ final class AppModel {
         guard request["choices"].array.contains(.string(choice)) else { return false }
         let generation = selectionGeneration
         do {
-            if !request["rpc_id"].isNull { try await socket.answerRequest(request["rpc_id"].string, result: ["choice": .string(choice)]) }
+            if !request["prompt_id"].string.isEmpty {
+                let result = try await socket.call("approval.respond", ["session_id": .string(selected.runtimeID), "prompt_id": request["prompt_id"], "execution_generation": request["execution_generation"], "choice": .string(choice)], sessionProfile: selected.profile)
+                guard ["resolved", "already_resolved"].contains(result["status"].string) else { throw RPCFailure("Approval was not confirmed.") }
+                if generation == selectionGeneration { transcript.settlePrompt(request["prompt_id"].string) }
+            } else if !request["rpc_id"].isNull { try await socket.answerRequest(request["rpc_id"].string, result: ["choice": .string(choice)]) }
             else {
                 // Queue entry restored from `session.resume`: `resolved` is the number of entries settled.
                 let result = try await socket.call("approval.respond", ["session_id": .string(selected.runtimeID), "request_id": request["request_id"], "choice": .string(choice)], sessionProfile: selected.profile)
@@ -1035,7 +1104,13 @@ final class AppModel {
         guard let socket else { return false }
         let generation = selectionGeneration
         do {
-            // Clarify is a server→client request only; every answer is locked per question id.
+            if let selected, !request["prompt_id"].string.isEmpty {
+                let result = try await socket.call("clarify.respond", ["session_id": .string(selected.runtimeID), "prompt_id": request["prompt_id"], "execution_generation": request["execution_generation"], "answer": .string(text)], sessionProfile: selected.profile)
+                guard ["resolved", "already_resolved"].contains(result["status"].string) else { throw RPCFailure("Answer was not confirmed.") }
+                if generation == selectionGeneration { transcript.settlePrompt(request["prompt_id"].string) }
+                return true
+            }
+            // Legacy clarify is a server→client request only; every answer is locked per question id.
             guard !request["rpc_id"].isNull, let question = qid ?? request["questions"].array.first?["qid"].string, !question.isEmpty else {
                 if generation == selectionGeneration { transcript.clarification = nil }
                 throw RPCFailure("That question has expired.")
@@ -1047,6 +1122,7 @@ final class AppModel {
 
     /// Cancels a clarification the way the desktop does: an empty answer set settles the request.
     @discardableResult func dismissClarification(request: JSONValue) async -> Bool {
+        if !request["prompt_id"].string.isEmpty { return await answerClarification("", request: request) }
         guard let socket, !request["rpc_id"].isNull else { transcript.clarification = nil; return false }
         do { try await socket.answerRequest(request["rpc_id"].string, result: ["answers": [:]]); return true }
         catch { notice = error.localizedDescription; return false }
@@ -1205,6 +1281,10 @@ final class AppModel {
 
     private func receive(_ event: JSONValue) {
         let type = event["type"].string
+        if type == "btw.complete", let chat = selected, event["session_id"].string == chat.runtimeID {
+            let id = event["payload"]["task_id"].string
+            if !id.isEmpty { sideAnswers[attachmentContext, default: [:]][id] = event["payload"]["text"].string }
+        }
         switch type {
         case "sessions.changed": scheduleListRefresh()
         case "cron.changed": if !routines.isEmpty { Task { [weak self] in await self?.loadRoutines() } }
@@ -1453,6 +1533,10 @@ final class AppModel {
             transcript = Transcript(); workspace = CachedWorkspace(); historyIndex = ConversationIndex(); attachmentDrafts = [:]; state = .offline
             conversationActivity = ConversationActivity(); botConversations = [:]; chatError = nil; toast = nil
         }
+        let prefix = connection.id.uuidString + "|"
+        sideQuestions = sideQuestions.filter { !$0.key.hasPrefix(prefix) }
+        sideDrafts = sideDrafts.filter { !$0.key.hasPrefix(prefix) }
+        sideAnswers = sideAnswers.filter { !$0.key.hasPrefix(prefix) }
         Keychain.delete(connection.id.uuidString)
         NotificationKeyStore.remove(for: connection.id)
         connections.removeAll { $0.id == connection.id }

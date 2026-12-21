@@ -19,6 +19,58 @@ public struct Transcript: Sendable {
             }
         }
     }
+    public var executionGeneration: Int?
+    public var sideReplies: [String: String] = [:]
+    public var queuedMessages: [String] = []
+    public var pendingPrompts: [JSONValue] = []
+
+    public mutating func restoreControls(_ snapshot: JSONValue) {
+        if case .array(let entries) = snapshot["pending"] {
+            queuedMessages = entries.filter { $0["status"].string == "queued" && $0["display_kind"].string != "hidden" }
+                .map { $0["text"].string }.filter { !$0.isEmpty }
+        }
+        if case .number = snapshot["execution_generation"] {
+            executionGeneration = snapshot["running"].bool ? snapshot["execution_generation"].int : nil
+        }
+        if case .array(let prompts) = snapshot["prompts"] {
+            pendingPrompts = prompts
+            projectPrompts()
+        }
+    }
+
+    private mutating func projectPrompts() {
+        if approval?["rpc_id"].isNull != false {
+            approval = pendingPrompts.first { $0["kind"].string == "approval" }.map { item in
+                var fields = item.object
+                fields["request_id"] = item["prompt_id"]
+                return .object(fields)
+            }
+        }
+        if clarification?["rpc_id"].isNull != false {
+            clarification = pendingPrompts.first { $0["kind"].string == "clarify" }.map { item in
+                var fields = item.object
+                fields["qid"] = item["prompt_id"]
+                fields["questions"] = [.object(fields)]
+                return .object(fields)
+            }
+        }
+    }
+
+    public mutating func settlePrompt(_ id: String) {
+        pendingPrompts.removeAll { $0["prompt_id"].string == id }
+        projectPrompts()
+    }
+
+    public static func control(_ runtime: String, generation: Int?, authority: Bool, text: String? = nil) throws -> JSONValue {
+        var body: [String: JSONValue] = ["session_id": .string(runtime)]
+        if authority {
+            guard let generation else { throw RPCFailure("Waiting for Hermes to confirm the current run.") }
+            body["execution_generation"] = .number(Double(generation))
+        }
+        if let text { body["text"] = .string(text) }
+        return .object(body)
+    }
+
     public var messages: [ChatMessage] = []
     public var toolSteps: [ToolStep] = []
     public var lastSequence = 0
@@ -58,10 +110,28 @@ public struct Transcript: Sendable {
             guard seq > lastSequence else { return }
             lastSequence = seq
         }
-        lastActivityAt = Date()
         let p = event["payload"]
+        if event["type"].string == "btw.complete" {
+            if !p["task_id"].string.isEmpty { sideReplies[p["task_id"].string] = p["text"].string }
+            return
+        }
+        lastActivityAt = Date()
+        if case .number = event["execution_generation"] { executionGeneration = event["execution_generation"].int }
         switch event["type"].string {
+        case "session.info":
+            if !p["pending"].isNull { restoreControls(p) }
+        case "approval.request", "clarify.request":
+            guard !p["prompt_id"].string.isEmpty, case .number = p["execution_generation"] else { return }
+            executionGeneration = p["execution_generation"].int
+            pendingPrompts.removeAll { $0["prompt_id"] == p["prompt_id"] }
+            var prompt = p.object
+            prompt["kind"] = event["type"].string == "approval.request" ? "approval" : "clarify"
+            pendingPrompts.append(.object(prompt))
+            projectPrompts()
+        case "approval.settled", "clarify.settled":
+            if !p["prompt_id"].string.isEmpty { settlePrompt(p["prompt_id"].string) }
         case "message.start":
+            executionGeneration = event["execution_generation"].isNull ? nil : event["execution_generation"].int
             toolSteps = []
             running = true; failure = nil; activity = "Thinking…"
         case "message.delta":
@@ -75,6 +145,7 @@ public struct Transcript: Sendable {
                 messages[index].streaming = false
             } else if !text.isEmpty { messages.append(.init(role: "assistant", text: text)) }
         case "message.complete":
+            pendingPrompts = []; executionGeneration = nil
             let text = p["text"].string
             if let index = messages.lastIndex(where: { $0.streaming }) {
                 let interrupted = ["error", "interrupted", "cancelled"].contains(p["status"].string)
@@ -105,6 +176,7 @@ public struct Transcript: Sendable {
             if let current = approval, current["rpc_id"].isNull,
                ids.isEmpty || ids.contains(current["request_id"]) { approval = nil }
         case "error":
+            pendingPrompts = []; executionGeneration = nil
             failure = p["message"].string; running = false; activity = nil; approval = nil; clarification = nil; credential = nil
             finishOpenTools()
             for i in messages.indices { messages[i].streaming = false }
@@ -204,6 +276,7 @@ public struct Transcript: Sendable {
         guard carriesState else { return }
         // Live prompts come from server requests (rpc_id); a snapshot only refreshes the queue copy.
         if approval?["rpc_id"].isNull != false { approval = payload["pending_approval"].isNull ? nil : payload["pending_approval"] }
+        restoreControls(payload)
         activity = running ? "In progress…" : nil
         if !inflight["error"].string.isEmpty { failure = inflight["error"].string }
     }
@@ -232,6 +305,11 @@ public struct Transcript: Sendable {
             // Keep this inside the running branch: an idle snapshot is authoritative,
             // and old lifecycle events must not make a finished turn appear active again.
             for event in tail where ["message.start", "message.complete", "tool.start", "tool.complete", "tool.generating", "approval.cancelled", "error"].contains(event["type"].string) { apply(event) }
+        }
+        restoreControls(payload)
+        for event in ordered where event["type"].string == "btw.complete" {
+            let p = event["payload"]
+            if !p["task_id"].string.isEmpty { sideReplies[p["task_id"].string] = p["text"].string }
         }
         lastSequence = max(lastSequence, latestSequence)
     }
