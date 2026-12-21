@@ -87,10 +87,10 @@ final class HermesSocket {
         onDisconnect?(error)
     }
 
-    func call(_ method: String, _ params: JSONValue = [:], timeout: Double = 40) async throws -> JSONValue {
+    func call(_ method: String, _ params: JSONValue = [:], sessionProfile: String? = nil, timeout: Double = 40) async throws -> JSONValue {
         guard socket != nil else { throw RPCFailure("Connection to Hermes in progress…", code: -1) }
         let id = UUID().uuidString
-        let payload = SessionWire.parameters(method, params, authority: sessionAuthority, requestID: id)
+        let payload = SessionWire.parameters(method, params, authority: sessionAuthority, requestID: id, sessionProfile: sessionProfile)
         let frame: JSONValue = ["jsonrpc": "2.0", "id": .string(id), "method": .string(method), "params": payload]
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
