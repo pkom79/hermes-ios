@@ -39,7 +39,8 @@ struct QuickProfilePicker: View {
                             Text("Reconnect Hermes to change agent.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14)
                         }
                     }.padding(.horizontal, 18).padding(.bottom, 16)
-                }.onAppear { proxy.scrollTo(model.profile, anchor: .center) }
+                }.refreshable { await model.reloadAvatars() }
+                .onAppear { proxy.scrollTo(model.profile, anchor: .center) }
             }
             .background(AppTheme.background)
             .navigationTitle("Your agents").navigationBarTitleDisplayMode(.large)

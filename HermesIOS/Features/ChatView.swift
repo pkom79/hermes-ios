@@ -131,7 +131,13 @@ struct ChatView: View {
             }
             .onChange(of: sheet) { _, value in model.setChatVisible(value == nil && bottomVisible) }
             .onChange(of: bottomVisible) { _, visible in model.setChatVisible(sheet == nil && visible) }
-            .onAppear { model.setChatVisible(sheet == nil && bottomVisible) }
+            .onAppear {
+                if model.showAgentsOnLaunch {
+                    model.showAgentsOnLaunch = false
+                    if !model.pendingVoiceLaunch && PushNotifications.shared.pendingTarget == nil { present(.agents) }
+                }
+                model.setChatVisible(sheet == nil && bottomVisible)
+            }
             .onDisappear { model.setChatVisible(false) }
         }
     }

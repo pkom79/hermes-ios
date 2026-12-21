@@ -15,6 +15,7 @@ struct HermesIOSApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: model)
+                .environment(model)
                 .tint(AppTheme.accent).toggleStyle(AppToggleStyle())
                 .task {
                     await model.boot()

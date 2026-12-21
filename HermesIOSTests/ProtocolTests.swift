@@ -542,3 +542,73 @@ extension ProtocolTests {
     }
 
 }
+
+extension ProtocolTests {
+    func testAvatarIdentityUsesProfileKeyNotSharedDisplayName() throws {
+        let rows: [JSONValue] = [
+            ["name": "one", "display_name": "Sam", "has_avatar": true],
+            ["name": "two", "display_name": "Sam", "has_avatar": false]
+        ]
+        let agents = rows.map(AgentProfile.init)
+        XCTAssertEqual(agents.map(\.name), ["one", "two"])
+        XCTAssertEqual(agents.map(\.hasAvatar), [true, false])
+        let old = try JSONEncoder().encode(agents[0])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: old) as? [String: Any])
+        json.removeValue(forKey: "hasAvatar")
+        let legacy = try JSONDecoder().decode(AgentProfile.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(legacy.name, "one")
+        XCTAssertNil(legacy.hasAvatar)
+    }
+
+    func testAvatarDataUsesOnlyEmbeddedImagesFromFoundAssets() {
+        XCTAssertEqual(AgentProfile.avatarBytes(["found": true, "data": "data:image/png;base64,AQID"]), Data([1, 2, 3]))
+        XCTAssertNil(AgentProfile.avatarBytes(["found": false, "data": "data:image/png;base64,AQID"]))
+        for invalid in ["", "https://example.org/avatar.png", "data:text/plain;base64,AQID", "data:image/png;base64,!", "data:image/png;base64,"] {
+            XCTAssertNil(AgentProfile.avatarBytes(["found": true, "data": .string(invalid)]))
+        }
+    }
+}
+
+extension ProtocolTests {
+    func testOpeningScreenDefaultsAndExplicitLaunchTargets() {
+        XCTAssertEqual(OpeningScreen.resolve(nil, hasTarget: false), .lastChat)
+        XCTAssertEqual(OpeningScreen.resolve("unknown", hasTarget: false), .lastChat)
+        for choice in OpeningScreen.allCases {
+            XCTAssertEqual(OpeningScreen.resolve(choice.rawValue, hasTarget: false), choice)
+            XCTAssertEqual(OpeningScreen.resolve(choice.rawValue, hasTarget: true), .lastChat)
+        }
+    }
+}
+
+extension ProtocolTests {
+    func testSharedSessionWireAndStandaloneCompatibility() {
+        let start: JSONValue = ["profile": "agent", "close_on_disconnect": false, "title": "Bot Chat", "hidden": true]
+        XCTAssertEqual(SessionWire.parameters("session.create", start, authority: false, requestID: "a"), start)
+        let create = SessionWire.parameters("session.create", start, authority: true, requestID: "a")
+        XCTAssertEqual(create, ["profile": "agent", "source": "gui", "title": "Bot Chat", "hidden": true])
+        let resume: JSONValue = ["profile": "agent", "session_id": "s", "close_on_disconnect": false, "omit_messages": false]
+        XCTAssertEqual(SessionWire.parameters("session.resume", resume, authority: true, requestID: "b"),
+                       ["profile": "agent", "session_id": "s", "omit_messages": false, "display_projection": true])
+        let lookup: JSONValue = ["title": "Bot Chat", "include_hidden": true]
+        XCTAssertEqual(SessionWire.parameters("session.list", lookup, authority: true, requestID: "c"), lookup)
+    }
+
+    func testSharedPromptGetsOneStableSubmissionID() {
+        let prompt = VoiceLiveProtocol.prompt(runtime: "s", text: "Hello", context: nil)
+        let body = SessionWire.parameters("prompt.submit", prompt, authority: true, requestID: "one")
+        XCTAssertEqual(body, ["session_id": "s", "text": "Hello", "submission_id": "one"])
+        XCTAssertEqual(SessionWire.parameters("prompt.submit", body, authority: true, requestID: "two"), body)
+        XCTAssertEqual(SessionWire.parameters("prompt.submit", prompt, authority: false, requestID: "one"), prompt)
+    }
+
+    func testReopeningSharedChatUsesDisplayRowsAndNeverRawModelInputs() {
+        var transcript = Transcript()
+        let snapshot: JSONValue = ["messages": [["role": "user", "content": "internal"]],
+            "display_messages": [["role": "user", "text": "Hello"], ["role": "assistant", "text": "Received"]], "running": false]
+        transcript.recover(snapshot, events: [], latestSequence: 0)
+        XCTAssertEqual(transcript.messages.map(\.text), ["Hello", "Received"])
+        XCTAssertEqual(transcript.messages.map(\.role), ["user", "assistant"])
+        transcript.hydrate(["messages": [["role": "user", "text": "hidden"]], "display_messages": []])
+        XCTAssertTrue(transcript.messages.isEmpty)
+    }
+}

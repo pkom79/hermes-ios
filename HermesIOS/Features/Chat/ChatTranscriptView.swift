@@ -35,11 +35,11 @@ struct ChatTranscriptView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 27) {
                         LazyVStack(alignment: .leading, spacing: 27) {
-                            MessageHistory(messages: history, agent: agent)
+                            MessageHistory(messages: history, agent: agent, profileName: model.profile)
                             // Its own identity namespace: reusing the message id here would make the
                             // lazy stack keep this row once the message settles into the history, and
                             // a completed turn recovered in one batch would stay at its first token.
-                            if let live { MessageView(message: live, agent: agent).equatable().id("live:" + live.id) }
+                            if let live { MessageView(message: live, agent: agent, profileName: model.profile).equatable().id("live:" + live.id) }
                             if let activity = transcript.activity, transcript.running {
                                 ActivityRow(
                                     title: activityTitle(activity, steps: transcript.toolSteps),
@@ -164,9 +164,10 @@ private struct BottomPreference: PreferenceKey {
 private struct MessageHistory: View, Equatable {
     let messages: [ChatMessage]
     let agent: String
+    let profileName: String
     var body: some View {
         ForEach(messages) { message in
-            MessageView(message: message, agent: agent)
+            MessageView(message: message, agent: agent, profileName: profileName)
                 .equatable().id(message.id)
         }
     }
@@ -304,13 +305,14 @@ private struct EmptyChatView: View {
 struct MessageView: View, Equatable {
     let message: ChatMessage
     let agent: String
+    let profileName: String
     private var user: Bool { message.role == "user" }
     var body: some View {
         HStack(alignment: .top) {
             if user { Spacer(minLength: 42) }
             VStack(alignment: .leading, spacing: 10) {
                 if !user {
-                    HStack(spacing: 8) { AgentMark(size: 17); Text(agent).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                    HStack(spacing: 8) { AgentAvatar(name: profileName, size: 21); Text(agent).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
                 }
                 Group {
                     if user { Text(verbatim: message.text).lineSpacing(4).foregroundStyle(.white) }

@@ -1,5 +1,24 @@
 import Foundation
 
+public enum OpeningScreen: String, CaseIterable, Sendable {
+    case lastChat, workspace, agents
+
+    public static let preference = "hermes.openingScreen"
+
+    public static func resolve(_ value: String?, hasTarget: Bool) -> Self {
+        guard !hasTarget, let value else { return .lastChat }
+        return Self(rawValue: value) ?? .lastChat
+    }
+
+    public var title: String {
+        switch self {
+        case .lastChat: "Last chat"
+        case .workspace: "Workspace"
+        case .agents: "Agents"
+        }
+    }
+}
+
 public struct AgentProfile: Identifiable, Codable, Equatable, Sendable {
     public var id: String { name }
     public var name: String
@@ -12,9 +31,19 @@ public struct AgentProfile: Identifiable, Codable, Equatable, Sendable {
     public var skillCount: Int
     public var pinned: Bool?
     public var hidden: Bool?
+    public var hasAvatar: Bool?
+
+    public static func avatarBytes(_ asset: JSONValue) -> Data? {
+        guard asset["found"].bool else { return nil }
+        let parts = asset["data"].string.split(separator: ",", maxSplits: 1)
+        guard parts.count == 2, parts[0].hasPrefix("data:image/"), parts[0].hasSuffix(";base64"),
+              let data = Data(base64Encoded: String(parts[1])), !data.isEmpty else { return nil }
+        return data
+    }
 
     public init(_ v: JSONValue) {
         name = v["name"].string
+        hasAvatar = v["has_avatar"].bool
         let meta = v["ui_meta"]["hermes-bots"]
         title = meta["title"].string
         if title.isEmpty { title = v["display_name"].string }
