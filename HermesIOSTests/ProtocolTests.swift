@@ -568,3 +568,14 @@ extension ProtocolTests {
         }
     }
 }
+
+extension ProtocolTests {
+    func testOpeningScreenDefaultsAndExplicitLaunchTargets() {
+        XCTAssertEqual(OpeningScreen.resolve(nil, hasTarget: false), .lastChat)
+        XCTAssertEqual(OpeningScreen.resolve("unknown", hasTarget: false), .lastChat)
+        for choice in OpeningScreen.allCases {
+            XCTAssertEqual(OpeningScreen.resolve(choice.rawValue, hasTarget: false), choice)
+            XCTAssertEqual(OpeningScreen.resolve(choice.rawValue, hasTarget: true), .lastChat)
+        }
+    }
+}

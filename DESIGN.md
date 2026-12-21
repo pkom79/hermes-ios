@@ -7,3 +7,5 @@ Use #FAFAFA and #090A20 for light and dark backgrounds, #2626DE for filled contr
 Use English for labels, permission prompts, errors and voice feedback. Preserve user content, server identifiers and provider names.
 
 Profile avatars use the active server’s profile name as the identity, even when two agents share a title. Render the entire image inside a softly rounded square. Reserve the wing for Hermes branding and the default agent without a custom avatar. Pull down in Agents to reload changed images.
+
+The Cobalt icon uses a white wing on a blue gradient. Tools → App → Opening screen selects Last chat (default), Workspace or Agents. Apply the choice only at launch. Notification and voice destinations take priority.

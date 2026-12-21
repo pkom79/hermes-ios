@@ -61,6 +61,7 @@ enum MenuRoute: Hashable {
 struct MenuView: View {
     let model: AppModel
     @State private var path: [MenuRoute] = []
+    @AppStorage(OpeningScreen.preference) private var openingScreen = OpeningScreen.lastChat
     @State private var search = ""
     @State private var store: AgentConfigStore?
     @State private var switching: SavedConnection?
@@ -166,6 +167,16 @@ struct MenuView: View {
             Text("Touch an agent to chat with him, or \(Image(systemName: "slider.horizontal.3")) for its settings.").font(.footnote)
         }
         Section("App") {
+            Picker(selection: $openingScreen) {
+                ForEach(OpeningScreen.allCases, id: \.self) { screen in
+                    Text(screen.title).tag(screen)
+                }
+            } label: {
+                Label("Opening screen", systemImage: "rectangle.portrait.on.rectangle.portrait")
+            }
+            .pickerStyle(.menu)
+            .accessibilityHint("Applies the next time Hermes PK starts.")
+            .accessibilityIdentifier("opening-screen")
             ForEach(AppDestination.settings) { destinationRow($0) }
         }
     }

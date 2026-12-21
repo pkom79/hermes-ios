@@ -1,5 +1,24 @@
 import Foundation
 
+public enum OpeningScreen: String, CaseIterable, Sendable {
+    case lastChat, workspace, agents
+
+    public static let preference = "hermes.openingScreen"
+
+    public static func resolve(_ value: String?, hasTarget: Bool) -> Self {
+        guard !hasTarget, let value else { return .lastChat }
+        return Self(rawValue: value) ?? .lastChat
+    }
+
+    public var title: String {
+        switch self {
+        case .lastChat: "Last chat"
+        case .workspace: "Workspace"
+        case .agents: "Agents"
+        }
+    }
+}
+
 public struct AgentProfile: Identifiable, Codable, Equatable, Sendable {
     public var id: String { name }
     public var name: String

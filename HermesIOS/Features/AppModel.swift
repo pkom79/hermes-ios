@@ -303,6 +303,7 @@ final class AppModel {
 
     /// Set by `hermesios://voice` (widget); the chat opens the voice sheet, also after a cold launch.
     var pendingVoiceLaunch = false
+    var showAgentsOnLaunch = false
     @ObservationIgnored private var widgetRefreshedAt = Date.distantPast
     @ObservationIgnored private var widgetUnavailable = false
 
@@ -342,8 +343,12 @@ final class AppModel {
             }
         }
         connections = await cache.read([SavedConnection].self, key: "connections") ?? []
-        booting = false
-        if let first = connections.first { await activate(first) }
+        if let first = connections.first {
+            let opening = OpeningScreen.resolve(UserDefaults.standard.string(forKey: OpeningScreen.preference),
+                                                hasTarget: pendingVoiceLaunch || PushNotifications.shared.pendingTarget != nil)
+            await activate(first, opening: opening)
+            showAgentsOnLaunch = opening == .agents && !pendingVoiceLaunch && PushNotifications.shared.pendingTarget == nil
+        }
     }
 
     /// Wi-Fi/cellular switches and returning coverage reconnect at once instead of waiting
@@ -397,6 +402,7 @@ final class AppModel {
         }
         if activeConnection?.id != connection.id { await activate(connection) }
         guard !Task.isCancelled, PushNotifications.shared.pendingTarget == target else { return }
+        showAgentsOnLaunch = false
         navigationRevision = UUID()
         let row: JSONValue = ["id": .string(target.sessionID), "title": "Conversation"]
         await openConversation(Conversation(row, profile: target.profile))
@@ -430,7 +436,7 @@ final class AppModel {
         }
     }
 
-    func activate(_ connection: SavedConnection) async {
+    func activate(_ connection: SavedConnection, opening: OpeningScreen = .lastChat) async {
         saveTask?.cancel(); saveTask = nil
         await persistNow()
         reconnectTask?.cancel(); reconnectTask = nil
@@ -462,8 +468,8 @@ final class AppModel {
         historyIndex = workspace.historyIndex ?? ConversationIndex(legacy: workspace.sessions)
         let restoredChat = await loadChat(workspace.selected)
         guard generation == connectionGeneration else { return }
-        selected = restoredChat
-        profile = selected?.profile ?? profiles.first?.name ?? "default"
+        selected = opening == .workspace ? nil : restoredChat
+        profile = restoredChat?.profile ?? profiles.first?.name ?? "default"
         sessions = historyIndex[profile]
         transcript = Transcript(messages: selected?.messages ?? [], lastSequence: selected?.lastSequence ?? 0)
         draft = workspace.drafts[draftKey] ?? ""
