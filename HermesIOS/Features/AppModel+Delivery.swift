@@ -100,6 +100,7 @@ extension AppModel {
         message.createdAt = Date()
         transcript.messages.append(message)
         draft = ""; draftChanged()
+        Task { await persistNow() }
     }
 
     /// Runs once per connection. Messages older than an hour stay put and ask first.

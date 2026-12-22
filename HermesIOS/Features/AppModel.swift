@@ -192,7 +192,7 @@ final class AppModel {
     @ObservationIgnored let cache = LocalCache()
     @ObservationIgnored private var dirtyChats = Set<String>()
     @ObservationIgnored private var chatFingerprints: [String: Int] = [:]
-    @ObservationIgnored private var saveAgain = false
+    @ObservationIgnored private var saveAgain: Duration?
     @ObservationIgnored private var heldOverflow = false
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var pathSignature: String?
@@ -298,6 +298,8 @@ final class AppModel {
     }
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    /// When the waiting save runs. Nil while it is writing.
+    @ObservationIgnored private var saveDue: ContinuousClock.Instant?
     @ObservationIgnored private var suspendTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var streamTask: Task<Void, Never>?
@@ -1305,7 +1307,8 @@ final class AppModel {
         let type = event["type"].string
         // The task finds its question, so a side reply also lands while another chat is open.
         if type == "btw.complete", !event["payload"]["task_id"].string.isEmpty {
-            sides.answer(event["payload"]["task_id"].string, text: event["payload"]["text"].string); scheduleSave()
+            sides.answer(event["payload"]["task_id"].string, text: event["payload"]["text"].string)
+            Task { await persistNow() }   // Hermes keeps no copy of a side reply.
         }
         switch type {
         case "sessions.changed": scheduleListRefresh(); refreshBoardSoon()
@@ -1512,17 +1515,23 @@ final class AppModel {
     /// recoverable from the server (`events.since`), and rewriting the chat file every second drains the battery.
     func scheduleSave(delay: Duration = .milliseconds(700)) {
         guard !demo else { return }
-        // A change made while a write is in flight gets its own save once that write finishes.
-        if saveTask != nil { saveAgain = true; return }
+        let due = ContinuousClock.now + delay
+        if saveTask != nil {
+            // A write in flight gets another one after it. The slow save of a streaming reply never holds back a sooner one.
+            guard let waiting = saveDue else { saveAgain = min(saveAgain ?? delay, delay); return }
+            guard due < waiting else { return }
+            saveTask?.cancel()
+        }
+        saveDue = due
         let generation = connectionGeneration
         saveTask = Task { [weak self] in
-            do { try await Task.sleep(for: delay) } catch { return }
+            do { try await Task.sleep(until: due, clock: .continuous) } catch { return }
             guard let self, generation == self.connectionGeneration, !Task.isCancelled else { return }
-            self.saveAgain = false
+            self.saveAgain = nil; self.saveDue = nil
             await self.persistNow()
             guard generation == self.connectionGeneration else { return }
             self.saveTask = nil
-            if self.saveAgain { self.saveAgain = false; self.scheduleSave() }
+            if let delay = self.saveAgain { self.saveAgain = nil; self.scheduleSave(delay: delay) }
         }
     }
 
@@ -1543,8 +1552,10 @@ final class AppModel {
         let changed = dirtyChats.compactMap { chatKey in workspace.chats[chatKey].map { (chatKey, $0) } }
         dirtyChats.removeAll()
         do {
-            try await cache.save(workspace, key: connection)
+            // Chats first: a message must be on disk before the draft it came from is cleared.
+            let saved = workspace
             for (chatKey, chat) in changed { try await cache.save(chat, key: LocalCache.chatKey(connection: connection, chat: chatKey)) }
+            try await cache.save(saved, key: connection)
             for chatKey in pruned { try? await cache.remove(LocalCache.chatKey(connection: connection, chat: chatKey)) }
             workspace.migratedChats = false
         } catch {

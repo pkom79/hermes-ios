@@ -44,7 +44,7 @@ extension AppModel {
     /// The conversation is captured before the first wait: switching agents never moves a side chat.
     private func ask(_ id: String, _ text: String) async {
         guard let owner = selected, let chat = sideKey, let socket else { return }
-        scheduleSave()
+        await persistNow()
         do {
             let response = try await socket.call("prompt.btw", ["session_id": .string(owner.runtimeID), "text": .string(text)], sessionProfile: owner.profile)
             guard !response["task_id"].string.isEmpty else { throw RPCFailure("Hermes didn’t confirm the side question.") }
@@ -53,6 +53,6 @@ extension AppModel {
             // A closed connection already marked it as lost.
             if sides[chat].first(where: { $0.id == id })?.state == .sending { sides.failed(id, in: chat) }
         }
-        scheduleSave()
+        await persistNow()
     }
 }
