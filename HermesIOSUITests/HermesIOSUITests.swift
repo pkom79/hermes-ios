@@ -539,6 +539,7 @@ final class HermesIOSUITests: XCTestCase {
             let back = app.navigationBars.buttons["nav-back"].firstMatch
             guard back.exists else { break }
             back.tap()
+            _ = close.waitForExistence(timeout: 1.5) // the pop is animated: don't tap a button that is leaving
         }
         XCTAssertTrue(close.waitForExistence(timeout: 3))
         close.tap()

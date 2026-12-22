@@ -7,6 +7,9 @@
 #   fixture.sh restart        stop the gateway cleanly and start it again
 #   fixture.sh stop           stop everything and delete the folder
 #
+# The push plugin of this checkout is installed for every agent, with a throwaway key: alerts are recorded in
+# home/ios-push/notifications.sqlite and can't leave, because the sandbox only reaches this Mac.
+#
 # Sign in with audit-user / audit-local-only. HERMES_FIXTURE_DIR and HERMES_PAYLOAD override the locations.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -40,8 +43,29 @@ approvals: {mode: manual}
 updates: {check: false}
 webapp: {enabled: true, host: 127.0.0.1, port: 19333, public_url: "http://hermes-fixture.test"}
 dashboard: {public_url: "http://hermes-fixture.test"}
+plugins: {enabled: [hermes-ios-push]}
 Y
     printf 'OPENAI_API_KEY=local-fixture\nOPENAI_BASE_URL=http://127.0.0.1:19334/v1\n' > "$1/.env"
+}
+
+install_push() {
+    local at
+    for at in "$home" "$home"/profiles/*; do
+        rm -rf "$at/plugins/hermes-ios-push"; mkdir -p "$at/plugins"
+        cp -R "$here/../../server/hermes-ios-push" "$at/plugins/"
+    done
+    [[ ! -e "$home/ios-push/apns.json" ]] || return 0
+    mkdir -p -m 700 "$home/ios-push"
+    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 2>/dev/null | sed '/-----/d' | tr -d '\n' > "$home/ios-push/throwaway-key"
+    # Stands in for the password manager that starts the sender: run --task <name> <credential>:<field>=<ENV>... -- <command>
+    cat > "$home/ios-push/runner" <<R
+#!/bin/bash
+while [[ "\$1" != "--" ]]; do shift; done; shift
+export HERMES_APNS_KEY_ID=FIXTUREKEY HERMES_APNS_TEAM_ID=FIXTURE001 HERMES_APNS_KEY="\$(cat "$home/ios-push/throwaway-key")"
+exec "\$@"
+R
+    chmod 700 "$home/ios-push/runner"
+    printf '{"vault": {"command": "%s", "credential": "fixture", "key_id": "id", "team_id": "team", "key": "key"}}\n' "$home/ios-push/runner" > "$home/ios-push/apns.json"
 }
 
 prepare() {
@@ -67,6 +91,7 @@ S
 
 gateway() {
     mkdir -p -m 700 "$socket"
+    install_push
     (cd "$home" && nohup env -i PATH=/usr/bin:/bin LANG=en_US.UTF-8 HOME="$folder/user" TMPDIR="$folder/user" \
         XDG_STATE_HOME="$folder/user/state" HERMES_GATEWAY_LOCK_DIR="$folder/user/locks" HERMES_HOME="$home" PYTHONDONTWRITEBYTECODE=1 \
         HERMES_SITE="$site" PYTHONPATH="$payload/hermes-agent:$site" \

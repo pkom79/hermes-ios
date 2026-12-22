@@ -134,7 +134,7 @@ class Fixture(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.store = push.Store(self.home)
         self.installation, self.connection = str(uuid.uuid4()).upper(), str(uuid.uuid4()).upper()
-        self.store.register(self.installation, self.connection, 'ab' * 32, 'sandbox', KEY)
+        self.store.register(self.installation, self.connection, 'ab' * 32, 'sandbox', KEY, previews=True)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -168,7 +168,7 @@ class Encryption(Fixture):
         row = self.pending()[0]
         payload = push.notification_payload(row)
         self.assertEqual(payload['aps']['mutable-content'], 1)
-        self.assertEqual(payload['aps']['alert'], {'title': 'Hermès', 'body': 'Nouveau message'})
+        self.assertEqual(payload['aps']['alert'], {'title': 'Hermes PK', 'body': 'An agent finished a reply.'})
         self.assertEqual(payload['hermes']['kind'], 'turn')
         self.assertEqual(push.decrypt_content(KEY, row['event'], payload['hermes']['enc']), self.content())
         self.assertNotIn('Rapport', json.dumps(payload['aps']))
@@ -197,7 +197,7 @@ class Encryption(Fixture):
         self.store.enqueue(event, 'p' * 4000, 'sess', 'turn', self.content())      # absurd metadata: no room at all
         row = next(r for r in self.pending() if r['event'] == event)
         self.assertIsNone(row['enc'])
-        self.assertEqual(push.notification_payload(row)['aps']['alert']['body'], 'Un nouveau message vous attend.')
+        self.assertEqual(push.notification_payload(row)['aps']['alert']['body'], 'An agent finished a reply.')
 
     def test_device_without_key_gets_v01_generic_notification(self):
         other = str(uuid.uuid4()).upper()
@@ -207,12 +207,12 @@ class Encryption(Fixture):
         self.assertIsNone(rows[other]['enc'])
         payload = push.notification_payload(rows[other])
         self.assertNotIn('enc', payload['hermes']); self.assertNotIn('mutable-content', payload['aps'])
-        self.assertEqual(payload['aps']['alert']['body'], 'Un nouveau message vous attend.')
+        self.assertEqual(payload['aps']['alert']['body'], 'An agent finished a reply.')
         self.assertIsNotNone(rows[self.connection]['enc'])
 
     def test_each_device_gets_its_own_ciphertext(self):
         other, key2 = str(uuid.uuid4()).upper(), bytes(range(1, 33))
-        self.store.register(self.installation, other, 'cd' * 32, 'sandbox', key2)
+        self.store.register(self.installation, other, 'cd' * 32, 'sandbox', key2, previews=True)
         event = self.event()
         self.store.enqueue(event, 'noriven', 'sess', 'turn', self.content())
         rows = {r['connection']: r for r in self.pending()}
@@ -224,7 +224,7 @@ class Encryption(Fixture):
         event = self.event()
         self.store.enqueue(event, 'noriven', 'sess', 'turn', self.content())
         new_key = bytes(range(2, 34))
-        self.store.register(self.installation, self.connection, 'ab' * 32, 'sandbox', new_key)
+        self.store.register(self.installation, self.connection, 'ab' * 32, 'sandbox', new_key, previews=True)
         self.assertIsNone(self.pending()[0]['enc'])
         event2 = self.event()
         self.store.enqueue(event2, 'noriven', 'sess', 'turn', self.content())
@@ -257,7 +257,7 @@ class Migration(unittest.TestCase):
             row = store.pending()[0]
             self.assertEqual((row['event'], row['kind'], row['enc'], row['title']), ('E1', 'turn', None, None))
             payload = push.notification_payload(row)
-            self.assertEqual(payload['aps']['alert']['body'], 'Un nouveau message vous attend.')
+            self.assertEqual(payload['aps']['alert']['body'], 'An agent finished a reply.')
             self.assertEqual(payload['hermes']['session_id'], 'S1')
             self.assertEqual([r[1] for r in sqlite3.connect(home / 'notifications.sqlite').execute('PRAGMA table_info(devices)')],
                              ['installation', 'connection', 'token', 'environment', 'registered'])      # untouched
@@ -362,7 +362,7 @@ class Presence(Fixture):
 
     def test_tool_notifications_are_never_suppressed(self):
         self.store.set_presence(self.installation, self.connection, 'noriven', 'sess', 60)
-        self.assertTrue(self.store.enqueue_tool('noriven', 'sess', 'sess', 'T1', self.content(), 'Hermès')['ok'])
+        self.assertTrue(self.store.enqueue_tool('noriven', 'sess', 'sess', 'T1', self.content())['ok'])
         counts, sent = self.run_worker()
         self.assertEqual((counts['sent'], counts['suppressed']), (1, 0))
         self.assertEqual(sent[0]['kind'], 'tool')
@@ -381,7 +381,7 @@ class Presence(Fixture):
 
 class ToolOutbox(Fixture):
     def call(self, store=None, profile='noriven', now=None, session='', turn_session='sess', turn='T1'):
-        return (store or self.store).enqueue_tool(profile, session, turn_session, turn, self.content(), 'Hermès', now)
+        return (store or self.store).enqueue_tool(profile, session, turn_session, turn, self.content(), now)
 
     def test_five_per_hour_and_refusals_are_not_counted(self):
         t = 1_000_000.0
@@ -416,7 +416,7 @@ class ToolOutbox(Fixture):
     def test_concurrent_calls_cannot_exceed_the_limit(self):
         results = []
         def work():
-            results.append(push.Store(self.home).enqueue_tool('noriven', '', 's', 't', self.content(), 'Hermès')['ok'])
+            results.append(push.Store(self.home).enqueue_tool('noriven', '', 's', 't', self.content())['ok'])
         threads = [threading.Thread(target=work) for _ in range(16)]
         [t.start() for t in threads]; [t.join() for t in threads]
         self.assertEqual(results.count(True), 5)
@@ -434,7 +434,7 @@ class ToolOutbox(Fixture):
         expected = push.hashlib.sha256(f'{self.connection}:noriven'.encode()).hexdigest()
         self.assertEqual(payload['aps']['thread-id'], expected)
         self.assertEqual(payload['hermes']['kind'], 'tool')
-        self.assertEqual(payload['aps']['alert'], {'title': 'Hermès', 'body': 'Nouveau message'})
+        self.assertEqual(payload['aps']['alert'], {'title': 'Hermes PK', 'body': 'New message from an agent.'})
 
     def test_session_present_with_open_conversation(self):
         self.call(session='sess-9')
@@ -472,7 +472,7 @@ class Privacy(Fixture):
         try:
             content = {'agent': 'SECRET-AGENT', 'conversation': 'SECRET-CONVERSATION', 'preview': 'SECRET-PREVIEW-TEXT ' * 400}
             self.store.enqueue(str(uuid.uuid4()), 'noriven', 'sess', 'turn', content)
-            self.store.enqueue_tool('noriven', '', 'sess', 'T', content, 'SECRET-AGENT')
+            self.store.enqueue_tool('noriven', '', 'sess', 'T', content)
             # absurd metadata makes sealing fail: the failure path must not log content either
             self.store.enqueue(str(uuid.uuid4()), 'p' * 4000, 'sess', 'turn', content)
             class Failing:
@@ -492,7 +492,7 @@ class Privacy(Fixture):
     def test_payload_never_carries_clear_text_or_key(self):
         content = {'agent': 'SECRET-AGENT', 'conversation': 'SECRET-CONVERSATION', 'preview': 'SECRET-PREVIEW-TEXT'}
         self.store.enqueue(str(uuid.uuid4()), 'noriven', 'sess', 'turn', content)
-        self.store.enqueue_tool('noriven', '', 'sess', 'T', content, 'Hermès')
+        self.store.enqueue_tool('noriven', '', 'sess', 'T', content)
         for row in self.pending():
             raw = json.dumps(push.notification_payload(row), ensure_ascii=False)
             for secret in self.SECRETS + [base64.b64encode(KEY).decode()]:
@@ -540,7 +540,7 @@ class Api(unittest.TestCase):
         os.environ['HERMES_IOS_PUSH_HOME'] = self.temp.name
         spec = importlib.util.spec_from_file_location('plugin_api_under_test', PLUGIN / 'dashboard/plugin_api.py')
         self.api = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.api)
-        self.api.service.load_settings = lambda home=None: {'ready': True}
+        self.api.service.load_settings = lambda home=None: {'topic': push.TOPIC}
         app = FastAPI(); app.include_router(self.api.router, prefix='/api/plugins/hermes-ios-push')
         self.client = TestClient(app)
         self.base = '/api/plugins/hermes-ios-push'
@@ -641,7 +641,7 @@ class LiveFixture(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.store = push.Store(self.home)
         self.installation, self.connection = str(uuid.uuid4()).upper(), str(uuid.uuid4()).upper()
-        self.store.register(self.installation, self.connection, 'ab' * 32, 'sandbox', KEY)
+        self.store.register(self.installation, self.connection, 'ab' * 32, 'sandbox', KEY, previews=True)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -656,8 +656,8 @@ class LiveFixture(unittest.TestCase):
     def activity_row(self, activity='ACT-1'):
         return next(a for a in self.store.activities() if a['activity'] == activity)
 
-    def state(self, detail='Exécute une commande'):
-        return push.live_state('working', 'Nori', detail, 1_760_000_000)
+    def state(self, detail='Running a command'):
+        return push.live_state('working', 'Nori', detail, 1_760_000_000, now=T0)
 
 
 class LiveStorage(LiveFixture):
@@ -746,11 +746,11 @@ class LiveCoalescing(LiveFixture):
     def test_updates_coalesce_and_the_last_one_wins(self):
         self.act()
         activity = self.activity_row()
-        for detail in ('Exécute une commande', 'Cherche sur le web', 'Lit des fichiers'):
+        for detail in ('Running a command', 'Searching the web', 'Working with files'):
             self.assertTrue(self.store.enqueue_live(activity, 'update', self.state(detail)))
         rows = self.queue()
         self.assertEqual(len(rows), 1)
-        self.assertEqual(json.loads(rows[0]['state'])['detail'], 'Lit des fichiers')
+        self.assertEqual(json.loads(rows[0]['state'])['detail'], 'Working with files')
 
     def test_at_most_one_update_every_five_seconds(self):
         self.act()
@@ -780,7 +780,7 @@ class LiveCoalescing(LiveFixture):
         [row] = self.store.pending_live(now=t); row['timestamp'] = int(t)
         self.store.resolve_live(row, 200, now=t)
         self.store.enqueue_live(activity, 'update', self.state('B'), now=t + 1)
-        done = push.live_state('done', 'Nori', push.LIVE_DONE_DETAIL, T0)
+        done = push.live_state('done', 'Nori', push.LIVE_END['done'], T0)
         self.assertTrue(self.store.enqueue_live(activity, 'end', done, now=t + 1.5))
         rows = self.store.pending_live(now=t + 1.6)                 # 1.6 s after the last update: the end leaves at once
         self.assertEqual([r['event'] for r in rows], ['end'])
@@ -819,22 +819,22 @@ class LivePayloads(LiveFixture):
     PRIVATE = ['SECRET-TOOL-ARGUMENT', 'SECRET-RESULT', 'SECRET-USER-TEXT']
 
     def row(self, event, **extra):
-        state = self.state() if event == 'update' else push.live_state('done', 'Nori', push.LIVE_DONE_DETAIL, 1_760_000_000)
+        state = self.state() if event == 'update' else push.live_state('done', 'Nori', push.LIVE_END['done'], 1_760_000_000, now=T0)
         return {'event': event, 'state': json.dumps(state), 'timestamp': T0 + 3, 'token': TOKEN_SECRET,
                 'environment': 'sandbox', **extra}
 
     def test_update_payload_is_exact(self):
         payload = push.live_payload(self.row('update'))
-        self.assertEqual(payload, {'aps': {'timestamp': T0 + 3, 'event': 'update', 'content-state': {
-            'phase': 'working', 'title': 'Nori', 'detail': 'Exécute une commande', 'muted': False, 'startedAt': 1_760_000_000}}})
+        self.assertEqual(payload, {'aps': {'timestamp': T0 + 3, 'event': 'update', 'stale-date': T0 + 3 + 600, 'content-state': {
+            'phase': 'working', 'title': 'Nori', 'detail': 'Running a command', 'muted': False, 'startedAt': 1_760_000_000, 'updatedAt': T0}}})
         self.assertNotIn('dismissal-date', payload['aps'])
-        self.assertEqual(list(payload['aps']['content-state']), ['phase', 'title', 'detail', 'muted', 'startedAt'])
+        self.assertEqual(list(payload['aps']['content-state']), ['phase', 'title', 'detail', 'muted', 'startedAt', 'updatedAt'])
         self.assertIs(type(payload['aps']['timestamp']), int)
 
     def test_end_payload_is_exact_with_dismissal_fifteen_minutes_later(self):
         payload = push.live_payload(self.row('end'))
         self.assertEqual(payload, {'aps': {'timestamp': T0 + 3, 'event': 'end', 'dismissal-date': T0 + 3 + 900, 'content-state': {
-            'phase': 'done', 'title': 'Nori', 'detail': 'Réponse prête', 'muted': False, 'startedAt': 1_760_000_000}}})
+            'phase': 'done', 'title': 'Nori', 'detail': 'Reply ready', 'muted': False, 'startedAt': 1_760_000_000, 'updatedAt': T0}}})
         self.assertIs(type(payload['aps']['dismissal-date']), int)
 
     def test_started_at_stays_a_json_number(self):
@@ -847,16 +847,16 @@ class LivePayloads(LiveFixture):
     def test_title_is_bounded(self):
         self.assertLessEqual(len(push.live_state('working', 'A' * 500, 'x', 1)['title']), 60)
 
-    def test_labels_are_a_fixed_french_table(self):
-        cases = {'terminal': 'Exécute une commande', 'execute_code': 'Exécute une commande',
-                 'web_search': 'Cherche sur le web', 'web_extract': 'Cherche sur le web', 'x_search': 'Cherche sur le web',
-                 'read_file': 'Lit des fichiers', 'write_file': 'Lit des fichiers', 'search_files': 'Lit des fichiers', 'patch': 'Lit des fichiers',
-                 'browser_cdp': 'Navigue sur le web', 'browser_exec': 'Navigue sur le web',
-                 'memory': 'Consulte sa mémoire', 'session_search': 'Consulte sa mémoire',
-                 'google_perso_list': 'Regarde tes courriels', 'connectors__gmail__search': 'Regarde tes courriels',
-                 'google_perso_calendar': 'Regarde ton agenda', 'agenda_lire': 'Regarde ton agenda',
-                 'meteo': 'Consulte la météo', 'get_weather': 'Consulte la météo',
-                 'image_generate': 'Utilise un outil', '': 'Utilise un outil', None: 'Utilise un outil', 42: 'Utilise un outil'}
+    def test_labels_are_a_fixed_table(self):
+        cases = {'terminal': 'Running a command', 'execute_code': 'Running a command',
+                 'web_search': 'Searching the web', 'web_extract': 'Searching the web', 'x_search': 'Searching the web',
+                 'read_file': 'Working with files', 'write_file': 'Working with files', 'search_files': 'Working with files', 'patch': 'Working with files',
+                 'browser_cdp': 'Browsing the web', 'browser_exec': 'Browsing the web',
+                 'memory': 'Checking its memory', 'session_search': 'Checking its memory',
+                 'gmail_list': 'Checking email', 'connectors__gmail__search': 'Checking email',
+                 'google_calendar': 'Checking a calendar', 'agenda_lire': 'Checking a calendar',
+                 'meteo': 'Checking the weather', 'get_weather': 'Checking the weather',
+                 'image_generate': 'Using a tool', '': 'Using a tool', None: 'Using a tool', 42: 'Using a tool'}
         for name, label in cases.items():
             self.assertEqual(push.tool_label(name), label, name)
         self.assertNotIn('SECRET', push.tool_label('SECRET-TOOL-NAME'))      # the name itself never travels
@@ -907,7 +907,7 @@ class LivePayloads(LiveFixture):
         raw = json.dumps(push.live_payload(self.row('update')))
         for secret in self.PRIVATE:
             self.assertNotIn(secret, raw)
-        self.assertEqual(set(json.loads(raw)['aps']['content-state']), {'phase', 'title', 'detail', 'muted', 'startedAt'})
+        self.assertEqual(set(json.loads(raw)['aps']['content-state']), {'phase', 'title', 'detail', 'muted', 'startedAt', 'updatedAt'})
 
 
 class LiveResolution(LiveFixture):
@@ -997,12 +997,12 @@ class LiveHooks(LiveFixture):
                         mock.patch.object(hermes_constants, 'get_hermes_home', lambda: self.profile_home),
                         mock.patch.object(hermes_constants, 'profile_name_for_home', lambda home: self.profile)):
             patcher.start(); self.addCleanup(patcher.stop)
-        self.addCleanup(push.flush_live)
+        self.addCleanup(push.flush_hooks)
 
     def pre(self, tool='terminal', session='sess-1', **extra):
         result = push.on_pre_tool_call(tool_name=tool, args=self.SECRET_ARGS, task_id='t', session_id=session, tool_call_id='c',
                                        turn_id='T1', api_request_id='r', middleware_trace=[], **extra)
-        self.assertTrue(push.flush_live())
+        self.assertTrue(push.flush_hooks())
         return result
 
     def states(self, event=None):
@@ -1016,8 +1016,8 @@ class LiveHooks(LiveFixture):
         self.assertIsNone(self.pre('terminal'))
         rows = self.queue()
         self.assertEqual([r['activity'] for r in rows], ['ACT-1'])
-        self.assertEqual(json.loads(rows[0]['state']), {'phase': 'working', 'title': 'Noriven Assistant', 'detail': 'Exécute une commande',
-                                                       'muted': False, 'startedAt': 1_760_000_000.5})
+        self.assertEqual(json.loads(rows[0]['state']), {'phase': 'working', 'title': 'Noriven Assistant', 'detail': 'Running a command',
+                                                       'muted': False, 'startedAt': 1_760_000_000.5, 'updatedAt': mock.ANY})
         self.assertEqual(rows[0]['event'], 'update')
 
     def test_every_registered_activity_of_the_session_is_updated(self):
@@ -1028,112 +1028,339 @@ class LiveHooks(LiveFixture):
         by_activity = {r['activity']: json.loads(r['state']) for r in self.queue()}
         self.assertEqual(by_activity['ACT-1']['startedAt'], 1_760_000_000.5)
         self.assertEqual(by_activity['ACT-2']['startedAt'], T0 + 77)
-        self.assertEqual({s['detail'] for s in by_activity.values()}, {'Cherche sur le web'})
+        self.assertEqual({s['detail'] for s in by_activity.values()}, {'Searching the web'})
 
     def test_successive_tools_coalesce_to_the_last_label(self):
         self.act()
         for tool in ('terminal', 'web_search', 'read_file'):
             self.pre(tool)
-        self.assertEqual([s['detail'] for _, s in self.states()], ['Lit des fichiers'])
+        self.assertEqual([s['detail'] for _, s in self.states()], ['Working with files'])
 
     def test_no_activity_means_no_row_and_no_error(self):
         self.pre('terminal')
         self.assertEqual(self.queue(), [])
 
-    def test_post_llm_call_ends_the_activity_and_keeps_the_turn_notification(self):
+    def end(self, session='sess-1', turn='T1', answer='SECRET-RESULT', source='local', **outcome):
+        """What Hermes 1.x calls when a turn ends: the reply, then the authoritative outcome."""
+        with mock.patch.object(push, 'conversation_info', lambda home, sid: (source, 'Rapport')):
+            if answer is not None:
+                self.assertIsNone(push.on_post_llm_call(session_id=session, task_id='t', turn_id=turn, user_message='SECRET-USER-TEXT',
+                                                        assistant_response=answer, conversation_history=[], model='m', platform='cli'))
+            self.assertIsNone(push.on_session_end(session_id=session, turn_id=turn, platform='cli',
+                                                  **(outcome or {'completed': True, 'failed': False, 'interrupted': False})))
+            self.assertTrue(push.flush_hooks())
+
+    def test_the_end_of_a_turn_ends_its_activity_only(self):
         self.act(); self.act(activity='CALL', kind='call'); self.act(activity='OTHER', session='sess-9')
         self.pre('terminal')
-        calls = []
-        with mock.patch.object(push, 'record_completion', lambda **kw: calls.append(kw)):
-            result = push.on_post_llm_call(session_id='sess-1', task_id='t', turn_id='T1', user_message='SECRET-USER-TEXT',
-                                           assistant_response='SECRET-RESULT', conversation_history=[], model='m', platform='cli')
-            self.assertTrue(push.flush_live())
-        self.assertIsNone(result)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual((calls[0]['session_id'], calls[0]['turn_id'], calls[0]['platform'], calls[0]['assistant_response']),
-                         ('sess-1', 'T1', 'cli', 'SECRET-RESULT'))
+        self.end()
         rows = self.queue()
         self.assertEqual([(r['activity'], r['event']) for r in rows], [('ACT-1', 'end')])      # the pending update is replaced
-        self.assertEqual(json.loads(rows[0]['state']), {'phase': 'done', 'title': 'Noriven Assistant', 'detail': 'Réponse prête',
-                                                       'muted': False, 'startedAt': 1_760_000_000.5})
+        state = json.loads(rows[0]['state'])
+        self.assertAlmostEqual(state.pop('updatedAt'), time.time(), delta=5)
+        self.assertEqual(state, {'phase': 'done', 'title': 'Noriven Assistant', 'detail': 'Reply ready',
+                                 'muted': False, 'startedAt': 1_760_000_000.5})
 
-    def test_post_llm_call_really_enqueues_the_turn_notification_too(self):
-        # the unchanged v0.2 path: session + response -> an outbox row (the hook needs a stored session)
-        import hermes_state
-        class Sessions:
-            def __init__(self, *a, **k): pass
-            def get_session(self, sid): return {'source': 'tui', 'title': 'Rapport'}
-            def close(self): pass
-        self.act()
-        with mock.patch.object(hermes_state, 'SessionDB', Sessions):
-            push.on_post_llm_call(session_id='sess-1', turn_id='T1', assistant_response='Bonjour', platform='cli', user_message='')
-            self.assertTrue(push.flush_live())
-        self.assertEqual(len(self.store.pending()), 1)
-        self.assertEqual([r['event'] for r in self.queue()], ['end'])
+    def test_the_activity_says_how_the_turn_really_ended(self):
+        for number, (outcome, answer, expected) in enumerate((
+                ({'completed': False, 'failed': True, 'interrupted': False}, 'partial', ('failed', 'Couldn’t finish')),
+                ({'completed': False, 'failed': False, 'interrupted': True}, 'partial', ('stopped', 'Stopped')),
+                ({'completed': False, 'failed': False, 'interrupted': False}, 'summary', ('done', 'Reply ready')),
+                ({'completed': False, 'failed': False, 'interrupted': False}, None, ('failed', 'Couldn’t finish')))):
+            self.act(activity=f'A{number}', session=f's{number}')
+            self.end(session=f's{number}', answer=answer, **outcome)
+            row = next(r for r in self.queue() if r['activity'] == f'A{number}')
+            state = json.loads(row['state'])
+            self.assertEqual((row['event'], state['phase'], state['detail']), ('end', *expected))
 
-    def test_nothing_after_end_and_calls_are_left_to_the_app(self):
+    def test_calls_are_left_to_the_app(self):
         self.act(activity='CALL', kind='call')
         self.pre('terminal')
-        with mock.patch.object(push, 'record_completion', lambda **kw: None):
-            push.on_post_llm_call(session_id='sess-1', turn_id='T1')
-            self.assertTrue(push.flush_live())
+        self.end()
         self.assertEqual(self.queue(), [])
 
     def test_hooks_return_immediately_even_when_the_store_is_slow(self):
         self.act()
-        original = push._live_job
+        original = push._run
         def slow(*args):
-            time.sleep(0.6)
+            time.sleep(0.4)
             return original(*args)
-        with mock.patch.object(push, '_live_job', slow):
+        with mock.patch.object(push, '_run', slow):
             t = time.perf_counter()
             self.assertIsNone(push.on_pre_tool_call(tool_name='terminal', session_id='sess-1', args={}))
-            with mock.patch.object(push, 'record_completion', lambda **kw: None):
-                self.assertIsNone(push.on_post_llm_call(session_id='sess-1', turn_id='T'))
+            self.assertIsNone(push.on_session_end(session_id='sess-1', turn_id='T', completed=True))
             elapsed = time.perf_counter() - t
             self.assertLess(elapsed, 0.3)
             self.assertEqual(self.queue(), [])         # the work is still pending in the background
-            self.assertTrue(push.flush_live(10))
+            self.assertTrue(push.flush_hooks(10))
         self.assertEqual([r['event'] for r in self.queue()], ['end'])
 
     def test_hooks_never_raise(self):
         import hermes_constants
         self.act()
+        everything = (push.on_pre_llm_call, push.on_pre_tool_call, push.on_post_llm_call, push.on_session_end,
+                      push.on_session_prompt, push.on_session_prompt_settled)
         with mock.patch.object(hermes_constants, 'get_hermes_home', side_effect=RuntimeError('boom')):
             self.assertIsNone(self.pre('terminal'))
         with mock.patch.object(hermes_constants, 'profile_name_for_home', lambda home: None):
             self.assertIsNone(self.pre('terminal'))
-        for bad in (None, 7, '', ['x']):
-            self.assertIsNone(push.on_pre_tool_call(tool_name=None, session_id=bad))
-            self.assertIsNone(push.on_pre_tool_call(tool_name=bad, session_id='sess-1'))
-        self.assertIsNone(push.on_pre_tool_call())
+        for hook in everything:
+            self.assertIsNone(hook())
+            for bad in (None, 7, '', ['x']):
+                self.assertIsNone(hook(session_id=bad, turn_id=bad, prompt_id=bad, tool_name=bad, params=bad, user_message=bad, kind=bad))
+                self.assertIsNone(hook(session_id='sess-1', turn_id='T', prompt_id='P', tool_name=bad, params=bad, user_message=bad, kind=bad))
+        self.assertTrue(push.flush_hooks())
         file = self.home / 'not-a-directory'; file.write_text('x')
         with mock.patch.dict(os.environ, {'HERMES_IOS_PUSH_HOME': str(file / 'inside')}):      # the store cannot even open
-            self.assertIsNone(self.pre('terminal'))
-            with mock.patch.object(push, 'record_completion', side_effect=ValueError('SECRET-RESULT')):
-                self.assertIsNone(push.on_post_llm_call(session_id='sess-1', turn_id='T'))
-                self.assertTrue(push.flush_live())
+            for hook in everything:
+                self.assertIsNone(hook(session_id='sess-1', turn_id='T', prompt_id='P', platform='cron'))
+                self.assertIsNone(hook(session_id='sess-1', turn_id='T', prompt_id='P'))
+            self.assertTrue(push.flush_hooks())
         with mock.patch.object(push, 'ThreadPoolExecutor', side_effect=RuntimeError('boom')), \
-             mock.patch.object(push, '_live_pool', None):
+             mock.patch.object(push, '_pool', None):
             self.assertIsNone(push.on_pre_tool_call(tool_name='terminal', session_id='sess-1'))
-        self.assertEqual(push._live_waiting, 0)
+        self.assertEqual(push._waiting, 0)
 
-    def test_the_hook_queue_is_bounded(self):
-        import threading
-        gate = threading.Event()
-        original = push._live_job
+    def test_under_load_tool_labels_are_dropped_but_never_an_end(self):
+        gate, original = threading.Event(), push._run
         def blocked(*args):
             gate.wait(5)
             return original(*args)
+        self.act()
         try:
-            with mock.patch.object(push, '_live_job', blocked):
+            with mock.patch.object(push, '_run', blocked):
                 for _ in range(push.LIVE_QUEUE_LIMIT + 50):
                     push.on_pre_tool_call(tool_name='terminal', session_id='sess-1')
-                self.assertLessEqual(push._live_waiting, push.LIVE_QUEUE_LIMIT)
+                self.assertLessEqual(push._waiting, push.LIVE_QUEUE_LIMIT)
+                push.on_session_end(session_id='sess-1', turn_id='T', completed=True)
+                self.assertEqual(push._waiting, push.LIVE_QUEUE_LIMIT + 1)
         finally:
             gate.set()
-        self.assertTrue(push.flush_live(10))
-        self.assertEqual(push._live_waiting, 0)
+        self.assertTrue(push.flush_hooks(20))
+        self.assertEqual(push._waiting, 0)
+        self.assertEqual([r['event'] for r in self.queue()], ['end'])
+
+    # -- which replies are worth an alert
+
+    def begin(self, text='SECRET-USER-TEXT', session='sess-1', turn='T1'):
+        push.on_pre_llm_call(session_id=session, turn_id=turn, user_message=text, platform='cli', conversation_history=[])
+        self.assertTrue(push.flush_hooks())
+
+    def expect(self, submission='M1', session='sess-1', installation=None, text='', **extra):
+        self.store.expect(installation or self.installation, self.connection, 'noriven', session, submission, push.text_digest(text), **extra)
+
+    def alerts(self):
+        with self.store.connect() as db:
+            return [dict(r) for r in db.execute('SELECT * FROM outbox ORDER BY rowid')]
+
+    def clear(self, row):
+        return push.decrypt_content(KEY, row['event'], row['enc'])
+
+    def test_a_reply_alerts_only_the_phone_that_waits_for_it(self):
+        second = str(uuid.uuid4()).upper()
+        self.store.register(second, self.connection, 'cd' * 32, 'sandbox', KEY)
+        self.expect(); self.begin(); self.end(answer='**Done.** The report is ready.')
+        [row] = self.alerts()
+        self.assertEqual((row['installation'], row['kind'], row['session']), (self.installation, 'turn', 'sess-1'))
+        self.assertEqual(self.clear(row), {'agent': 'Noriven Assistant', 'conversation': 'Rapport', 'preview': 'Done. The report is ready.'})
+        self.begin(turn='T2'); self.end(turn='T2')                 # asked from somewhere else
+        self.assertEqual(len(self.alerts()), 1)
+
+    def test_each_queued_message_gets_its_own_alert(self):
+        self.expect('M1', text='first'); self.begin('first', turn='T1')
+        self.expect('M2', text='second', now=time.time() + 60)
+        self.end(turn='T1')
+        self.assertEqual(len(self.alerts()), 1)
+        self.begin('second', turn='T2'); self.end(turn='T2')
+        self.assertEqual(len(self.alerts()), 2)
+
+    def test_the_text_decides_which_waiting_message_a_turn_answers(self):
+        self.expect('M1', text='from the phone')
+        self.begin('typed on the Mac', turn='T0'); self.end(turn='T0')
+        # Nothing matches: the oldest one is taken, so a message Hermes rewrote still gets its alert.
+        self.assertEqual(len(self.alerts()), 1)
+        self.expect('M2', text='two'); self.expect('M3', text='three')
+        self.begin('three', turn='T3')
+        with self.store.connect() as db:
+            self.assertEqual({r['submission']: r['turn'] for r in db.execute('SELECT submission,turn FROM expected')}, {'M2': '', 'M3': 'T3'})
+
+    def test_a_request_that_arrives_just_after_the_turn_began_still_counts(self):
+        self.begin(); self.expect(); self.end()
+        self.assertEqual(len(self.alerts()), 1)
+
+    def test_a_forgotten_or_stopped_message_never_alerts(self):
+        self.expect(); self.store.forget_expected(self.installation, 'M1'); self.begin(); self.end()
+        self.expect('M2'); self.begin(turn='T2'); self.end(turn='T2', completed=False, interrupted=True)
+        self.assertEqual(self.alerts(), [])
+        self.begin(turn='T3'); self.end(turn='T3')
+        self.assertEqual(self.alerts(), [], 'a stopped turn uses up its request')
+
+    def test_only_a_person_can_stop_a_turn_quietly(self):
+        for reason, outcome in (('interrupted_by_user', 'stopped'), ('interrupted_during_api_call', 'stopped'), ('', 'stopped'), (None, 'stopped'),
+                                ('interrupted_by_system(gateway_shutdown)', 'restarted'), ('interrupted_during_api_call(gateway_shutdown)', 'restarted'),
+                                ('interrupted_during_api_call(lease_lost)', 'failed')):
+            self.assertEqual(push.turn_outcome(False, False, True, reason), outcome, reason)
+        self.expect(); self.begin()
+        self.end(completed=False, failed=False, interrupted=True, turn_exit_reason='interrupted_during_api_call(gateway_shutdown)')
+        self.assertEqual([r['kind'] for r in self.alerts()], ['restarted'])
+
+    def test_a_failed_turn_says_so_without_partial_text(self):
+        self.expect(); self.begin(); self.end(answer='SECRET-RESULT', completed=False, failed=True)
+        [row] = self.alerts()
+        self.assertEqual(row['kind'], 'failed')
+        self.assertEqual(self.clear(row)['preview'], '')
+
+    def test_a_routine_tells_every_phone_that_wants_routines(self):
+        second = str(uuid.uuid4()).upper()
+        self.store.register(second, self.connection, 'cd' * 32, 'sandbox', KEY, routines=False)
+        self.expect('M1', now=time.time() - 60)
+        self.begin('[Cronjob "Morning brief" output — scheduled job, not the user.]\n\ntext'); self.end(answer='Brief')
+        self.assertEqual([(r['installation'], r['kind']) for r in self.alerts()], [(self.installation, 'turn')])
+        self.begin('hello', turn='T2'); self.end(turn='T2')
+        self.assertEqual(len(self.alerts()), 2, 'the waiting message was not used up by the routine')
+
+    def test_conversations_a_phone_cannot_open_never_alert(self):
+        for number, source in enumerate(('cron', 'subagent', 'oneshot', 'api_server', '')):
+            self.expect(f'M{number}'); self.begin(turn=f'T{number}'); self.end(turn=f'T{number}', source=source)
+        self.assertEqual(self.alerts(), [])
+
+    # -- questions only a person can answer
+
+    PROMPT = 'cd2bdbca2d794acb89d9e2398c1d0ce4'
+
+    def ask(self, kind='approval', prompt=PROMPT, source='local', **params):
+        params = {'command': 'rm -rf ./old', 'deadline_at': time.time() + 300, **params}
+        with mock.patch.object(push, 'conversation_info', lambda home, sid: (source, 'Rapport')):
+            push.on_session_prompt(session_id='sess-1', kind=kind, prompt_id=prompt, execution_generation=2, params=params)
+            self.assertTrue(push.flush_hooks())
+
+    def settle(self, prompt=PROMPT, reason='settled'):
+        push.on_session_prompt_settled(session_id='sess-1', kind='approval', prompt_id=prompt, execution_generation=2, reason=reason)
+        self.assertTrue(push.flush_hooks())
+
+    def deliver(self):
+        sent = []
+        class Sender:
+            async def deliver(self, row): sent.append(row); return 200, '', None
+        asyncio.run(push.deliver_pending(self.store, Sender()))
+        return sent
+
+    def test_an_approval_carries_the_exact_command_and_its_deadline(self):
+        self.act(); self.expect(); self.begin()
+        deadline = time.time() + 300
+        self.ask(command='rm -rf ./old\necho done', deadline_at=deadline)
+        [row] = self.deliver()
+        self.assertEqual((row['kind'], row['prompt'], row['deadline']), ('approval', self.PROMPT, deadline))
+        self.assertEqual(self.clear(row), {'agent': 'Noriven Assistant', 'conversation': 'Rapport', 'preview': '',
+                                           'command': 'rm -rf ./old\necho done', 'prompt': self.PROMPT, 'deadline': deadline})
+        payload = push.notification_payload(row)
+        self.assertEqual(payload['hermes']['prompt_id'], self.PROMPT)
+        self.assertNotIn('rm -rf', json.dumps(payload))
+        state = json.loads(self.queue()[0]['state'])
+        self.assertEqual((state['phase'], state['detail']), ('waiting', 'Waiting for your approval'))
+
+    def test_a_command_that_cannot_be_judged_from_an_alert_is_left_out(self):
+        for command in ('x' * 401, '\n'.join('abcdefghi'), 'rm \u202egnp.exe', 'echo\x1b[2K hidden', '', None, 5000 * 'é'):
+            self.assertEqual(push.safe_command(command), '', repr(command)[:40])
+        self.assertEqual(push.safe_command(' ls -la "Mes documents" '), 'ls -la "Mes documents"')
+
+    def test_without_previews_only_the_agent_and_the_command_leave(self):
+        self.store.register(self.installation, self.connection, 'ab' * 32, 'sandbox', KEY)
+        self.expect(); self.begin(); self.ask(); self.ask('clarify', 'Q1', question='SECRET-USER-TEXT?')
+        approval, question = self.alerts()
+        self.assertEqual(self.clear(approval)['command'], 'rm -rf ./old')
+        for row in (approval, question):
+            self.assertEqual((self.clear(row)['agent'], self.clear(row)['conversation'], self.clear(row)['preview']), ('Noriven Assistant', '', ''))
+        self.end()
+        self.assertEqual(self.clear(self.alerts()[-1]), {'agent': 'Noriven Assistant', 'conversation': '', 'preview': ''})
+
+    def test_question_kinds(self):
+        self.ask('clarify', 'Q1', question='Which version?'); self.ask('sudo', 'srq-1'); self.ask('vault.code', 'srq-2')
+        self.assertEqual([r['kind'] for r in self.alerts()], ['question', 'answer', 'answer'])
+        self.assertEqual(self.clear(self.alerts()[0])['preview'], 'Which version?')
+        self.assertNotIn('command', self.clear(self.alerts()[1]))
+
+    def test_a_phone_that_did_not_start_the_work_hears_about_it_a_little_later(self):
+        self.ask()
+        self.assertEqual(self.deliver(), [])
+        self.assertAlmostEqual(self.alerts()[0]['next_attempt'], time.time() + push.PROMPT_GRACE, delta=2)
+        self.settle()                                               # answered on the Mac meanwhile
+        self.assertEqual([r['state'] for r in self.alerts()], ['cancelled'])
+        self.assertEqual(self.pending_kinds(), [])
+
+    def pending_kinds(self):
+        return [r['kind'] for r in self.store.pending()]
+
+    def test_an_answered_question_leaves_the_phone_silently(self):
+        self.act(); self.expect(); self.begin(); self.ask(); self.deliver(); self.settle()
+        [row] = self.store.pending()
+        self.assertEqual(push.notification_payload(row), {'aps': {'content-available': 1}, 'hermes': {
+            'version': 1, 'connection_id': self.connection, 'profile': 'noriven', 'session_id': 'sess-1',
+            'event_id': row['event'], 'kind': 'clear', 'prompt_id': self.PROMPT}})
+        self.assertEqual(json.loads(self.queue()[0]['state'])['phase'], 'working')
+        self.settle()                                               # told once
+        self.assertEqual(len(self.alerts()), 2)
+
+    def test_time_running_out_replaces_the_alert_and_never_says_approved(self):
+        self.expect(); self.begin(); self.ask(deadline_at=time.time() + 0.5); self.deliver()
+        self.settle()
+        [row] = self.store.pending()
+        self.assertEqual((row['kind'], self.clear(row)['agent']), ('expired', 'Noriven Assistant'))
+        self.assertEqual(row['deadline'], 0, 'it must still arrive after the deadline')
+        payload = push.notification_payload(row)
+        self.assertEqual(payload['aps']['interruption-level'], 'passive'); self.assertNotIn('sound', payload['aps'])
+        self.assertIn('nothing was approved', payload['aps']['alert']['body'])
+
+    def test_a_question_nobody_can_answer_any_more_is_not_sent(self):
+        self.expect(); self.begin(); self.ask(deadline_at=time.time() - 1)
+        self.assertEqual(self.deliver(), [])
+        self.assertEqual([(r['state'], r['reason'], r['enc']) for r in self.alerts()], [('failed', 'deadline', None)])
+
+    def test_an_open_chat_delays_a_question_and_closing_it_sends_the_alert(self):
+        self.expect(); self.begin(); self.ask()
+        self.store.set_presence(self.installation, self.connection, 'noriven', 'sess-1', 60)
+        self.assertEqual(self.deliver(), [])
+        self.assertEqual([r['state'] for r in self.alerts()], ['pending'])
+        self.store.clear_presence(self.installation, self.connection, 'noriven', 'sess-1')
+        self.assertEqual([r['kind'] for r in self.deliver()], ['approval'])
+
+    def test_an_answer_during_delivery_still_removes_the_alert(self):
+        self.expect(); self.begin(); self.ask()
+        [row] = self.store.pending()                                # on its way to Apple
+        self.settle(); self.store.resolve(row, 200)
+        self.assertEqual([(r['kind'], r['state']) for r in self.alerts()], [('approval', 'cancelled'), ('clear', 'pending')])
+
+    def test_questions_of_other_surfaces_stay_there(self):
+        self.ask(source='telegram')
+        self.assertEqual(self.alerts(), [])
+
+    # -- Hermes itself goes away
+
+    def test_work_lost_in_a_restart_is_reported_once(self):
+        self.act(); self.expect(); self.begin(); self.ask(); self.deliver()
+        push.report_lost_work(self.store, alive=lambda pid, mark: True)
+        self.assertEqual(self.pending_kinds(), [])
+        push.report_lost_work(self.store, alive=lambda pid, mark: False)
+        self.assertEqual(sorted(self.pending_kinds()), ['expired', 'restarted'])
+        row = next(r for r in self.store.pending() if r['kind'] == 'restarted')
+        self.assertEqual(self.clear(row)['agent'], 'Noriven Assistant')
+        self.assertEqual([(r['event'], json.loads(r['state'])['phase']) for r in self.queue()], [('end', 'restarted')])
+        push.report_lost_work(self.store, alive=lambda pid, mark: False)
+        self.assertEqual(len(self.pending_kinds()), 2)
+
+    def test_a_message_still_queued_is_not_reported_as_lost(self):
+        self.expect('M1'); self.begin(); self.expect('M2', now=time.time() + 60)
+        push.report_lost_work(self.store, alive=lambda pid, mark: False)
+        self.assertEqual(self.pending_kinds(), ['restarted'])
+        with self.store.connect() as db:
+            self.assertEqual([r['submission'] for r in db.execute('SELECT submission FROM expected')], ['M2'])
+
+    def test_a_process_is_told_apart_from_one_that_reuses_its_number(self):
+        pid, mark = push.this_process()
+        self.assertTrue(mark)
+        self.assertTrue(push.process_alive(pid, mark))
+        self.assertFalse(push.process_alive(pid, 'Mon Jan 1 00:00:00 2001'))
+        self.assertFalse(push.process_alive(2 ** 22 + 12345, mark))
 
     def test_nothing_private_reaches_the_database_the_payload_or_the_logs(self):
         self.act()
@@ -1144,9 +1371,10 @@ class LiveHooks(LiveFixture):
         old = root.level; root.addHandler(handler); root.setLevel(logging.DEBUG)
         try:
             self.pre('SECRET-TOOL-ARGUMENT')
-            with mock.patch.object(push, 'record_completion', side_effect=ValueError('SECRET-RESULT')):
-                push.on_post_llm_call(session_id='sess-1', turn_id='T', assistant_response='SECRET-RESULT', user_message='SECRET-USER-TEXT')
-                push.flush_live()
+            self.expect(text='SECRET-USER-TEXT'); self.begin(); self.ask(command='SECRET-TOOL-ARGUMENT'); self.end()
+            with mock.patch.object(push, 'conversation_info', side_effect=ValueError('SECRET-RESULT')):
+                push.on_session_prompt(session_id='sess-1', kind='approval', prompt_id='P9', params={'command': 'SECRET-TOOL-ARGUMENT'})
+                push.flush_hooks()
             file = self.home / 'not-a-directory'; file.write_text('x')
             with mock.patch.dict(os.environ, {'HERMES_IOS_PUSH_HOME': str(file / 'inside')}):
                 self.pre('terminal')
@@ -1302,7 +1530,7 @@ class ApiActivities(unittest.TestCase):
         os.environ['HERMES_IOS_PUSH_HOME'] = self.temp.name
         spec = importlib.util.spec_from_file_location('plugin_api_under_test_activities', PLUGIN / 'dashboard/plugin_api.py')
         self.api = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.api)
-        self.api.service.load_settings = lambda home=None: {'ready': True}
+        self.api.service.load_settings = lambda home=None: {'topic': push.TOPIC}
         app = FastAPI(); app.include_router(self.api.router, prefix='/api/plugins/hermes-ios-push')
         self.client = TestClient(app)
         self.url = '/api/plugins/hermes-ios-push/activities'
@@ -1380,8 +1608,54 @@ class ApiActivities(unittest.TestCase):
         response = self.put()
         self.assertEqual(response.status_code, 503); self.assertNotIn(TOKEN_SECRET, response.text)
 
-    def test_status_answer_is_unchanged(self):
-        self.assertEqual(self.client.get('/api/plugins/hermes-ios-push/status').json(), {'version': 1, 'ready': True})
+    def status(self):
+        return self.client.get('/api/plugins/hermes-ios-push/status').json()
+
+    def test_status_says_what_is_missing(self):
+        self.assertEqual(self.status(), {'version': 1, 'ready': True, 'problem': None,
+                                         'features': ['prompts', 'expected', 'preferences', 'test']})
+        self.api.service.load_settings = lambda home=None: None
+        self.assertEqual((self.status()['ready'], self.status()['problem']), (False, 'not_configured'))
+        self.api.service.load_settings = lambda home=None: {'vault': {}}
+        self.assertEqual(self.status()['problem'], 'sender_stopped')
+        self.store().beat()
+        self.assertTrue(self.status()['ready'])
+        self.store().beat(now=time.time() - push.SENDER_FRESH - 1)
+        self.assertEqual(self.status()['problem'], 'sender_stopped')
+
+    def test_status_reports_a_key_apple_refuses_until_it_works_again(self):
+        store = self.store()
+        store.register(self.body['installation_id'].upper(), self.body['connection_id'].upper(), 'ab' * 32, 'sandbox')
+        store.enqueue(str(uuid.uuid4()), 'noriven', 'sess')
+        [row] = store.pending()
+        store.resolve(row, 403, 'InvalidProviderToken')
+        self.assertEqual(self.status()['problem'], 'key_refused')
+        store.resolve(row, 200)
+        self.assertTrue(self.status()['ready'])
+
+    def test_expected_preferences_and_test_alert(self):
+        base, ids = '/api/plugins/hermes-ios-push', {k: self.body[k] for k in ('installation_id', 'connection_id')}
+        self.assertEqual(self.client.post(base + '/test', json=ids).status_code, 404)
+        self.assertEqual(self.client.put(base + '/devices', json={**ids, 'token': 'ab' * 32, 'environment': 'sandbox', 'previews': True, 'routines': False}).status_code, 200)
+        with self.store().connect() as db:
+            self.assertEqual(tuple(db.execute('SELECT previews,routines FROM device_prefs').fetchone()), (1, 0))
+        self.assertEqual(self.client.post(base + '/test', json=ids).status_code, 200)
+        [row] = self.store().pending()
+        self.assertEqual(push.notification_payload(row)['aps']['alert']['body'], 'Alerts from this server reach your iPhone.')
+        message = {**ids, 'profile': 'noriven', 'session_id': 'local-1', 'submission_id': 'M1', 'digest': 'a' * 64}
+        self.assertEqual(self.client.put(base + '/expected', json=message).status_code, 200)
+        self.assertEqual(self.client.put(base + '/expected', json=message).status_code, 200)
+        for bad in ({'digest': 'secret words'}, {'session_id': '../x'}, {'submission_id': ''}):
+            response = self.client.put(base + '/expected', json={**message, **bad})
+            self.assertEqual(response.status_code, 422); self.assertNotIn('secret words', response.text)
+        with self.store().connect() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM expected').fetchone()[0], 1)
+        self.assertEqual(self.client.delete(f"{base}/expected/{ids['installation_id']}/M1").status_code, 200)
+        self.client.put(base + '/expected', json=message)
+        self.client.delete(f"{base}/devices/{ids['installation_id']}/{ids['connection_id']}")
+        with self.store().connect() as db:
+            for table in ('expected', 'device_prefs', 'outbox', 'devices'):
+                self.assertEqual(db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0], 0, table)
 
     def test_the_worker_delivers_alerts_live_events_and_widget_pushes(self):
         key = ec.generate_private_key(ec.SECP256R1())
@@ -1393,9 +1667,9 @@ class ApiActivities(unittest.TestCase):
         store.register(installation, connection, 'ab' * 32, 'sandbox')
         store.claim_widget_pushes(3600)
         with store.connect() as db:
-            db.execute('UPDATE meta SET value=?', (repr(time.time() - 7200),))
+            db.execute("UPDATE meta SET value=? WHERE key LIKE 'widgets:%'", (repr(time.time() - 7200),))
         make_activity(store, installation, connection)
-        store.enqueue_live(store.activities()[0], 'update', push.live_state('working', 'Nori', 'Lit des fichiers', 1))
+        store.enqueue_live(store.activities()[0], 'update', push.live_state('working', 'Nori', 'Working with files', 1))
         store.enqueue(str(uuid.uuid4()), 'noriven', 'sess', 'turn')
         seen = []
         def handle(request):
@@ -1415,6 +1689,120 @@ class ApiActivities(unittest.TestCase):
         self.assertEqual(sorted(r.headers['apns-push-type'] for r in seen), ['alert', 'background', 'liveactivity'])
         self.assertEqual(store.pending(), [])
         self.assertEqual(self.store().pending_live(), [])
+
+
+RUNNER = """import os, sys
+# Stands in for a password manager: `run --task <name> <credential>:<field>=<ENV> ... -- <command>`
+arguments = sys.argv[1:]
+assert arguments[:2] == ['run', '--task'], arguments
+split = arguments.index('--')
+values = {{'f_id': 'KEYID', 'f_team': 'TEAMID', 'f_key': open({key!r}).read()}}
+for mapping in arguments[3:split]:
+    credential, rest = mapping.split(':')
+    field, name = rest.split('=')
+    assert credential == 'vault_1234'
+    os.environ[name] = values[field]
+os.execv(arguments[split + 1], arguments[split + 1:])
+"""
+
+
+class VaultSender(unittest.TestCase):
+    """The key comes from a password manager into the sender's memory. The real child process, a stand-in runner."""
+
+    def setUp(self):
+        import sys
+        self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.home = Path(self.temp.name)
+        key = ec.generate_private_key(ec.SECP256R1())
+        pem = key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()).decode()
+        self.body = ''.join(pem.splitlines()[1:-1])
+        stored = self.home / 'stored'; stored.write_text(self.body)
+        self.runner = self.home / 'runner'
+        script = self.home / 'runner.py'; script.write_text(RUNNER.format(key=str(stored)))
+        self.runner.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n'); self.runner.chmod(0o700)
+        self.vault = {'command': str(self.runner), 'credential': 'vault_1234', 'key_id': 'f_id', 'team_id': 'f_team', 'key': 'f_key'}
+        self.configure(self.vault)
+        self.public = key.public_key()
+        patcher = mock.patch.dict(os.environ, {'HERMES_IOS_PUSH_HOME': str(self.home)}); patcher.start(); self.addCleanup(patcher.stop)
+        spec = importlib.util.spec_from_file_location('plugin_api_under_test_vault', PLUGIN / 'dashboard/plugin_api.py')
+        self.api = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.api)
+
+    def configure(self, vault, **extra):
+        (self.home / 'apns.json').write_text(json.dumps({'topic': 'com.example.app', 'vault': vault, **extra}))
+
+    def test_settings_name_the_key_and_never_hold_it(self):
+        self.assertEqual(push.load_settings(self.home)['topic'], 'com.example.app')
+        for change in ({'command': 'runner'}, {'command': str(self.home / 'missing')}, {'command': str(self.home / 'stored')},
+                       {'credential': 'x; rm'}, {'credential': ''}, {'key': 'a=b'}, {'key_id': None}):
+            self.configure({**self.vault, **change})
+            self.assertIsNone(push.load_settings(self.home), change)
+        self.configure('nope'); self.assertIsNone(push.load_settings(self.home))
+        self.configure(self.vault, topic='bad topic'); self.assertIsNone(push.load_settings(self.home))
+
+    def test_the_stored_body_becomes_a_working_key(self):
+        for stored in (self.body, ' ' + self.body[:50] + '\n' + self.body[50:], push.pem_from(self.body), push.pem_from(self.body).replace('\n', '\\n')):
+            sender = push.APNs({'key': push.pem_from(stored), 'key_id': 'K', 'team_id': 'T'}, None)
+            self.assertEqual(jwt.decode(sender.bearer(), self.public, algorithms=['ES256'])['iss'], 'T')
+
+    def wait(self, condition, seconds=20):
+        end = time.time() + seconds
+        while time.time() < end:
+            if condition(): return True
+            time.sleep(0.1)
+        return False
+
+    def test_the_child_runs_while_the_worker_lives_and_takes_the_key_out_of_its_environment(self):
+        store = push.Store(self.home)
+        async def scenario():
+            task = asyncio.create_task(self.api.worker())
+            ready = await asyncio.to_thread(self.wait, store.sender_alive)
+            self.assertTrue(ready, (self.home / 'sender.log').read_text() if (self.home / 'sender.log').exists() else 'no log')
+            self.assertTrue(push.status(self.home)['ready'])
+            log = (self.home / 'sender.log').read_text()
+            self.assertNotIn(self.body[:20], log)
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        with mock.patch('hermes_cli.config.load_config', lambda: {'plugins': {'enabled': ['hermes-ios-push']}}):
+            asyncio.run(scenario())
+        import fcntl
+        with (self.home / 'sender.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)        # the child is gone with its worker
+
+    def test_the_child_stops_by_itself_when_hermes_is_killed(self):
+        import subprocess, sys
+        settings = push.load_settings(self.home)
+        environment = {**os.environ, 'HERMES_IOS_PUSH_PATH': json.dumps([p for p in sys.path if p])}
+        self.assertEqual(subprocess.run(self.api.sender_command(settings, self.home), env=environment, timeout=60,
+                                        capture_output=True).returncode, 4)      # nobody holds worker.lock
+
+    def test_a_refused_key_is_an_exit_code_not_a_crash_loop(self):
+        import subprocess, sys
+        (self.home / 'stored').write_text('bm90IGEga2V5')
+        settings = push.load_settings(self.home)
+        environment = {**os.environ, 'HERMES_IOS_PUSH_PATH': json.dumps([p for p in sys.path if p])}
+        done = subprocess.run(self.api.sender_command(settings, self.home), env=environment, timeout=60, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 3, done.stderr)
+        self.assertNotIn('bm90IGEga2V5', done.stdout + done.stderr)
+
+    def test_a_child_that_fails_is_started_again_later_each_time(self):
+        self.runner.write_text('#!/bin/sh\nexit 9\n')
+        child = self.api.SenderProcess(self.home)
+        async def scenario():
+            pauses = []
+            for _ in range(3):
+                child.retry_at = 0
+                await child.ensure(self.vault_settings())
+                await child.process.wait()
+                await child.ensure(self.vault_settings())
+                self.assertIsNone(child.process)
+                pauses.append(child.pause)
+            return pauses
+        with self.assertLogs('hermes_ios_push', 'WARNING') as logs:
+            self.assertEqual(asyncio.run(scenario()), [10, 20, 40])
+        self.assertIn('code 9', logs.output[0])
+
+    def vault_settings(self):
+        return push.load_settings(self.home)
 
 
 if __name__ == '__main__': unittest.main()

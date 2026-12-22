@@ -1,8 +1,8 @@
 {
   "name": "hermes-ios-push",
-  "label": "Hermès iOS Push",
+  "label": "Hermes PK Push",
   "description": "Apple notifications for the native iOS client",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "tab": {"hidden": true},
   "entry": "index.js",
   "api": "plugin_api.py"
