@@ -14,7 +14,7 @@ final class HermesIOSUITests: XCTestCase {
             XCTAssertTrue(app.buttons[id].isHittable, id)
         }
         app.buttons["quick-history"].tap()
-        XCTAssertTrue(app.navigationBars["Conversations"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 3))
     }
 
     func testChatAndAgents() throws {
@@ -23,24 +23,24 @@ final class HermesIOSUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.tabBars.firstMatch.exists)
-        XCTAssertLessThan(app.buttons["app-navigation"].frame.maxY, app.textFields["chat-composer"].frame.minY)
+        XCTAssertGreaterThan(app.buttons["workspace-tools"].frame.minY, app.textFields["chat-composer"].frame.maxY)
         XCTAssertLessThan(app.windows.firstMatch.frame.maxY - app.textFields["chat-composer"].frame.maxY, 130)
         XCTAssertLessThan(app.buttons["switch-profile"].frame.maxY, app.textFields["chat-composer"].frame.minY)
         assertControlsInsideComposer(in: app)
         capture("01-chat")
         openNavigation("Agents", in: app)
-        XCTAssertTrue(app.navigationBars["Manage my agents"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Manage agents"].waitForExistence(timeout: 3))
         capture("02-agents")
         returnToChat(app)
         // « Mes agents » in the menu opens a conversation in one tap.
-        app.buttons["app-navigation"].tap()
+        app.buttons["workspace-tools"].tap()
         let atlas = app.buttons["menu-agent-research"]
         XCTAssertTrue(app.buttons["menu-current-agent"].waitForExistence(timeout: 3))
         for _ in 0..<5 where !(atlas.exists && atlas.isHittable) { app.swipeUp() }
         XCTAssertTrue(atlas.isHittable)
         capture("02b-menu-agents")
         atlas.tap()
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Hello, I'm Atlas")).firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Hi, I’m Atlas")).firstMatch.waitForExistence(timeout: 3))
         openNavigation("Settings", in: app)
         XCTAssertTrue(app.navigationBars["Connections"].waitForExistence(timeout: 3))
         capture("03-settings")
@@ -67,6 +67,8 @@ final class HermesIOSUITests: XCTestCase {
         let menuClosed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["attach-photos"])
         XCTAssertEqual(XCTWaiter.wait(for: [menuClosed], timeout: 5), .completed)
         XCTAssertTrue(app.buttons["send-message"].exists)
+        XCTAssertEqual(composer.value as? String, "Mon brouillon écrit")
+        // Voice replaces Send only while the field is empty.
         composer.tap(); composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Mon brouillon écrit".count))
         let voice = app.buttons["voice-mode"]
         let voiceReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: voice)
@@ -78,7 +80,9 @@ final class HermesIOSUITests: XCTestCase {
         capture("19-voice")
         app.buttons["return-to-chat"].tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 3))
-        XCTAssertEqual(composer.value as? String, "Mon brouillon écrit")
+        assertEmpty(composer)
+        composer.tap(); composer.typeText("Encore là")
+        XCTAssertEqual(composer.value as? String, "Encore là")
     }
 
     func testOnboarding() throws {
@@ -103,7 +107,7 @@ final class HermesIOSUITests: XCTestCase {
         assertControlsInsideComposer(in: app)
         capture("13-composer-keyboard")
         openNavigation("Agents", in: app)
-        XCTAssertTrue(app.navigationBars["Manage my agents"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Manage agents"].waitForExistence(timeout: 3))
         returnToChat(app)
         XCTAssertTrue(composer.waitForExistence(timeout: 3))
         XCTAssertEqual(composer.value as? String, "Mon brouillon reste ici")
@@ -114,17 +118,22 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertEqual(composer.value as? String, "Mon brouillon reste ici")
     }
 
+    private func waitUntilConnected(timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
+        let connected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Connected to Hermes"), object: XCUIApplication().buttons["switch-profile"])
+        XCTAssertEqual(XCTWaiter.wait(for: [connected], timeout: timeout), .completed, file: file, line: line)
+    }
+
     private func connectFixtureIfNeeded(_ app: XCUIApplication, address endpoint: String = "http://127.0.0.1:19119") {
         if app.buttons["Connect to Hermes"].waitForExistence(timeout: 5) {
             app.buttons["Connect to Hermes"].tap()
             let address = app.textFields["Hermes address"]
             XCTAssertTrue(address.waitForExistence(timeout: 3))
             address.tap(); address.typeText(endpoint)
-            let user = app.textFields["User"]
+            let user = app.textFields["Username"]
             user.tap()
             user.typeText("hermes-ios-test")
             XCTAssertEqual(user.value as? String, "hermes-ios-test")
-            let password = app.secureTextFields["Hermes password"]
+            let password = app.secureTextFields["Password"]
             password.tap(); password.typeText("hermes-ios-local-fixture")
             app.swipeUp()
             app.buttons["connect-agent"].tap()
@@ -141,7 +150,7 @@ final class HermesIOSUITests: XCTestCase {
         app.launchArguments = ["--integration-test", "--voice-fixture"]
         app.launch()
         connectFixtureIfNeeded(app, address: "http://127.0.0.1:19123")
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
         app.buttons["New chat"].tap()
         let composer = app.textFields["chat-composer"]
         composer.tap(); composer.typeText("HERMES_IOS_REQUEST_TEST")
@@ -152,7 +161,7 @@ final class HermesIOSUITests: XCTestCase {
         blue.tap()
         XCTAssertTrue(app.staticTexts["Un détail à ajouter ?"].waitForExistence(timeout: 10))
         app.terminate(); app.launch()
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
         XCTAssertTrue(app.staticTexts["Un détail à ajouter ?"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["Choisir une couleur"].exists)
         let response = app.textFields["Your answer…"]
@@ -162,13 +171,13 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertTrue(final.firstMatch.waitForExistence(timeout: 45))
         XCTAssertFalse(app.staticTexts["Un détail à ajouter ?"].exists)
         openNavigation("Permissions", in: app)
-        XCTAssertTrue(app.staticTexts["When to ask for my consent"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["When to ask me"].waitForExistence(timeout: 20))
         capture("25-native-permissions")
         returnToChat(app)
         app.buttons["voice-mode"].tap()
-        XCTAssertTrue(app.staticTexts["Hermes answers you."].waitForExistence(timeout: 45))
+        XCTAssertTrue(app.staticTexts["Speaking"].waitForExistence(timeout: 45))
         capture("26-native-voice-stream")
-        XCTAssertTrue(app.staticTexts["I'm listening."].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Listening"].waitForExistence(timeout: 30))
         app.buttons["return-to-chat"].tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
     }
@@ -178,7 +187,7 @@ final class HermesIOSUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         connectFixtureIfNeeded(app)
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
         app.buttons["New chat"].tap()
         let composer = app.textFields["chat-composer"]
         composer.tap(); composer.typeText("HERMES_IOS_MARKDOWN_TEST")
@@ -209,7 +218,7 @@ final class HermesIOSUITests: XCTestCase {
         let allow = system.buttons["Allow"]
         if allow.waitForExistence(timeout: 8) { allow.tap() }
         else if system.buttons["Allow"].exists { system.buttons["Allow"].tap() }
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
         app.buttons["New chat"].tap()
         let composer = app.textFields["chat-composer"]
         composer.tap(); composer.typeText("Mon brouillon avant notification")
@@ -223,7 +232,7 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Research"].firstMatch.waitForExistence(timeout: 40))
         let answer = app.descendants(matching: .any).matching(identifier: "assistant-message").matching(NSPredicate(format: "label CONTAINS %@", "le fil est retrouvé."))
         XCTAssertTrue(answer.firstMatch.waitForExistence(timeout: 40))
-        XCTAssertEqual(composer.value as? String, "Message…")
+        assertEmpty(composer)
         capture("29-notification-correct-conversation")
     }
 
@@ -233,7 +242,7 @@ final class HermesIOSUITests: XCTestCase {
         app.launchArguments = ["--integration-test"]
         app.launch()
         connectFixtureIfNeeded(app, address: "http://127.0.0.1:19129")
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
         app.buttons["New chat"].tap()
         let composer = app.textFields["chat-composer"]
         composer.tap(); composer.typeText("HERMES_IOS_TOOL_BACKGROUND_TEST")
@@ -250,7 +259,7 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertEqual(final.count, 1)
         let sent = app.descendants(matching: .any).matching(identifier: "user-message").matching(NSPredicate(format: "label CONTAINS %@", "HERMES_IOS_TOOL_BACKGROUND_TEST"))
         XCTAssertEqual(sent.count, 1)
-        XCTAssertFalse(app.staticTexts["Not sent · copy to try again"].exists)
+        XCTAssertFalse(app.staticTexts["Not received"].exists)
         capture("28-tool-background-completed")
     }
 
@@ -262,7 +271,7 @@ final class HermesIOSUITests: XCTestCase {
         app.launchArguments = ["--integration-test"]
         app.launch()
         connectFixtureIfNeeded(app, address: "http://127.0.0.1:19139")
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
         openNavigation("Routines", in: app)
         XCTAssertTrue(app.buttons["routine.add"].waitForExistence(timeout: 10))
         app.buttons["routine.add"].tap()
@@ -341,7 +350,7 @@ final class HermesIOSUITests: XCTestCase {
         app.launchArguments = ["--integration-test"]
         app.launch()
         connectFixtureIfNeeded(app)
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
         app.buttons["New chat"].tap()
         let composer = app.textFields["chat-composer"]
         composer.tap(); composer.typeText("HERMES_IOS_BACKGROUND_TEST")
@@ -359,7 +368,7 @@ final class HermesIOSUITests: XCTestCase {
         capture("22-background-completed")
         app.terminate(); app.launch()
         XCTAssertTrue(final.firstMatch.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
     }
 
     func testNativeHermesConnectionAndResume() throws {
@@ -369,7 +378,7 @@ final class HermesIOSUITests: XCTestCase {
         app.launch()
         connectFixtureIfNeeded(app)
         XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 40))
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
         openNavigation("Conversations", in: app)
         let newChat = try XCTUnwrap(app.buttons.matching(identifier: "New chat").allElementsBoundByIndex.first(where: { $0.isHittable }))
         newChat.tap()
@@ -388,7 +397,7 @@ final class HermesIOSUITests: XCTestCase {
         capture("06-live-hermes")
         app.terminate(); app.launch()
         XCTAssertTrue(final.firstMatch.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 30))
+        waitUntilConnected(timeout: 30)
 
         // check_tools_contract.py seeds only the disposable research profile.
         app.buttons["switch-profile"].tap()
@@ -399,7 +408,7 @@ final class HermesIOSUITests: XCTestCase {
         let skill = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "mobile-fixture-")).firstMatch
         XCTAssertTrue(skill.waitForExistence(timeout: 15))
         skill.tap()
-        let toggle = app.switches["Available for agent"]
+        let toggle = app.switches["Available to this agent"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: toggle)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
@@ -427,8 +436,8 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
         composer.tap(); composer.typeText("Brouillon préservé pendant la voix")
         app.buttons["voice-mode"].tap()
-        XCTAssertTrue(app.staticTexts["Hermes answers you."].waitForExistence(timeout: 45))
-        XCTAssertTrue(app.staticTexts["I'm listening."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Speaking"].waitForExistence(timeout: 45))
+        XCTAssertTrue(app.staticTexts["Listening"].waitForExistence(timeout: 15))
         capture("20-native-voice-loop")
         app.buttons["return-to-chat"].tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
@@ -439,8 +448,8 @@ final class HermesIOSUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
         app.launch()
-        XCTAssertTrue(app.buttons["app-navigation"].waitForExistence(timeout: 10))
-        app.buttons["app-navigation"].tap()
+        XCTAssertTrue(app.buttons["workspace-tools"].waitForExistence(timeout: 10))
+        app.buttons["workspace-tools"].tap()
         let search = app.textFields["app-search-field"]
         XCTAssertTrue(search.waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["menu-current-agent"].exists)
@@ -457,8 +466,8 @@ final class HermesIOSUITests: XCTestCase {
             button.tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 3), title)
             if identifier == "kanban" {
-                XCTAssertTrue(app.buttons["New Task"].exists)
-                XCTAssertTrue(app.staticTexts["Preparing the next idea"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.buttons["New task"].exists)
+                XCTAssertTrue(app.staticTexts["Plan the next idea"].waitForExistence(timeout: 5))
             }
             capture("08-" + identifier)
             app.navigationBars[title].buttons["nav-back"].tap()
@@ -473,16 +482,18 @@ final class HermesIOSUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
         app.launch()
-        XCTAssertTrue(app.buttons["app-navigation"].waitForExistence(timeout: 10))
-        app.buttons["app-navigation"].tap()
+        XCTAssertTrue(app.buttons["workspace-tools"].waitForExistence(timeout: 10))
+        app.buttons["workspace-tools"].tap()
         XCTAssertTrue(app.buttons["menu-current-agent"].waitForExistence(timeout: 3))
         app.buttons["menu-current-agent"].tap()
         XCTAssertTrue(app.buttons["settings-page-model"].waitForExistence(timeout: 5))
-        for identifier in ["voice", "permissions", "personality", "skills"] { XCTAssertTrue(app.buttons["settings-page-" + identifier].exists, identifier) }
-        // The search field now sits in the list, so the last pages of the section start below the fold.
-        app.swipeUp()
-        XCTAssertTrue(app.buttons["settings-page-tools"].waitForExistence(timeout: 3), "tools")
-        app.swipeDown()
+        // Rows below the fold only exist once the list has scrolled to them, and how many fit depends on the phone.
+        for identifier in ["voice", "permissions", "personality", "skills", "tools"] {
+            let page = app.buttons["settings-page-" + identifier]
+            for _ in 0..<4 where !page.exists { app.swipeUp() }
+            XCTAssertTrue(page.exists, identifier)
+        }
+        for _ in 0..<4 where !app.buttons["settings-page-model"].isHittable { app.swipeDown() }
         capture("14-agent-settings")
         app.buttons["settings-page-permissions"].tap()
         XCTAssertTrue(app.navigationBars["Permissions"].waitForExistence(timeout: 5))
@@ -497,7 +508,7 @@ final class HermesIOSUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--demo", "--demo-slow"]
         app.launch()
-        XCTAssertTrue(app.buttons["app-navigation"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["workspace-tools"].waitForExistence(timeout: 10))
         openNavigation("Skills", in: app)
         XCTAssertTrue(app.navigationBars["Skills"].waitForExistence(timeout: 3))
         // Placeholders speak once, as « Chargement », then give way to the real rows.
@@ -514,7 +525,7 @@ final class HermesIOSUITests: XCTestCase {
             XCTAssertTrue(app.buttons["manage-agents"].waitForExistence(timeout: 3))
             app.buttons["manage-agents"].tap(); return
         }
-        app.buttons["app-navigation"].tap()
+        app.buttons["workspace-tools"].tap()
         let identifier = ["Settings": "connections", "Routines": "routines", "Kanban": "kanban", "Workspace": "workspace",
                           "Skills": "skills", "Model": "agent-model", "Permissions": "agent-permissions"][destination] ?? destination.lowercased()
         let query = ["Settings": "connections", "Routines": "cron", "Skills": "skills", "Workspace": "workspace"][destination] ?? destination
@@ -533,6 +544,7 @@ final class HermesIOSUITests: XCTestCase {
             let back = app.navigationBars.buttons["nav-back"].firstMatch
             guard back.exists else { break }
             back.tap()
+            _ = close.waitForExistence(timeout: 1.5) // the pop is animated: don't tap a button that is leaving
         }
         XCTAssertTrue(close.waitForExistence(timeout: 3))
         close.tap()
@@ -553,8 +565,8 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertEqual(composer.value as? String, "Une idee pour Hermes")
         app.buttons["switch-profile"].tap()
         app.buttons["quick-profile-research"].tap()
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Hello, I'm Atlas")).firstMatch.waitForExistence(timeout: 3))
-        XCTAssertEqual(composer.value as? String, "Message…")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Hi, I’m Atlas")).firstMatch.waitForExistence(timeout: 3))
+        assertEmpty(composer)
         composer.tap(); composer.typeText("Une recherche pour Atlas")
         app.buttons["switch-profile"].tap()
         app.buttons["quick-profile-default"].tap()
@@ -565,7 +577,7 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 3))
         XCTAssertEqual(composer.value as? String, "Une recherche pour Atlas")
         app.buttons["quick-history"].tap()
-        XCTAssertTrue(app.navigationBars["Conversations"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 3))
         capture("21-conversation-list")
         app.buttons["return-to-chat"].tap()
         XCTAssertEqual(composer.value as? String, "Une recherche pour Atlas")
@@ -575,8 +587,8 @@ final class HermesIOSUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
         app.launch()
-        XCTAssertTrue(app.buttons["app-navigation"].waitForExistence(timeout: 10))
-        app.buttons["app-navigation"].tap()
+        XCTAssertTrue(app.buttons["workspace-tools"].waitForExistence(timeout: 10))
+        app.buttons["workspace-tools"].tap()
         app.buttons["edit-tool-favorites"].tap()
         let options = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "favorite-option-"))
         XCTAssertTrue(options.firstMatch.waitForExistence(timeout: 3))
@@ -597,8 +609,8 @@ final class HermesIOSUITests: XCTestCase {
         capture("30-tool-favorites")
 
         app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons["app-navigation"].waitForExistence(timeout: 10))
-        app.buttons["app-navigation"].tap()
+        XCTAssertTrue(app.buttons["workspace-tools"].waitForExistence(timeout: 10))
+        app.buttons["workspace-tools"].tap()
         XCTAssertTrue(app.buttons[shortcutID].waitForExistence(timeout: 3))
         app.buttons[shortcutID].tap()
         XCTAssertFalse(app.buttons["edit-tool-favorites"].waitForExistence(timeout: 2))
@@ -629,7 +641,7 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 3))
         app.buttons["quick-history"].tap()
         filter.buttons["Unread"].tap()
-        XCTAssertTrue(app.staticTexts["You're up to date."].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["You’re up to date"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["conversation-demo-default-idea"].exists)
         filter.buttons["All"].tap()
         XCTAssertTrue(app.buttons["conversation-demo-default-idea"].waitForExistence(timeout: 3))
@@ -645,11 +657,11 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         assertControlsInsideComposer(in: app)
-        for identifier in ["message-actions", "switch-profile", "app-navigation", "voice-mode"] {
+        for identifier in ["message-actions", "switch-profile", "workspace-tools", "voice-mode"] {
             let control = app.buttons[identifier]
             XCTAssertTrue(control.isHittable, "\(identifier) remains reachable at the largest text size")
-            XCTAssertGreaterThanOrEqual(control.frame.height, 44, "\(identifier) hit target height")
-            XCTAssertGreaterThanOrEqual(control.frame.width, 44, "\(identifier) hit target width")
+            XCTAssertGreaterThanOrEqual(points(control.frame.height), 44, "\(identifier) hit target height")
+            XCTAssertGreaterThanOrEqual(points(control.frame.width), 44, "\(identifier) hit target width")
         }
         capture("38-large-text-composer")
         composer.tap(); composer.typeText("Mon brouillon en grand texte")
@@ -659,18 +671,18 @@ final class HermesIOSUITests: XCTestCase {
         let closeProfile = app.buttons["return-to-chat"]
         XCTAssertTrue(closeProfile.waitForExistence(timeout: 5))
         XCTAssertTrue(closeProfile.isHittable)
-        XCTAssertGreaterThanOrEqual(closeProfile.frame.width, 44)
-        XCTAssertGreaterThanOrEqual(closeProfile.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(points(closeProfile.frame.width), 44)
+        XCTAssertGreaterThanOrEqual(points(closeProfile.frame.height), 44)
         capture("40-large-text-profiles")
         closeProfile.tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
         XCTAssertEqual(composer.value as? String, "Mon brouillon en grand texte")
-        app.buttons["app-navigation"].tap()
+        app.buttons["workspace-tools"].tap()
         XCTAssertTrue(app.textFields["app-search-field"].waitForExistence(timeout: 5))
         let closeTools = app.buttons["return-to-chat"]
         XCTAssertTrue(closeTools.isHittable)
-        XCTAssertGreaterThanOrEqual(closeTools.frame.width, 44)
-        XCTAssertGreaterThanOrEqual(closeTools.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(points(closeTools.frame.width), 44)
+        XCTAssertGreaterThanOrEqual(points(closeTools.frame.height), 44)
         capture("41-large-text-tools")
         closeTools.tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
@@ -704,12 +716,12 @@ final class HermesIOSUITests: XCTestCase {
         }
         composer.typeText("Brouillon privé GPT-Live")
         app.buttons["voice-mode"].tap()
-        XCTAssertTrue(app.staticTexts["I'm listening."].waitForExistence(timeout: 40))
-        XCTAssertTrue(app.staticTexts["Hermes answers you."].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Listening"].waitForExistence(timeout: 40))
+        XCTAssertTrue(app.staticTexts["Speaking"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["voice-transcript-toggle"].exists)
         XCTAssertFalse(app.otherElements["voice-error"].exists)
         app.buttons["voice-listen"].tap()
-        XCTAssertTrue(app.staticTexts["Mic muted"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Muted"].waitForExistence(timeout: 5))
         capture("60-gpt-live-stone")
         app.buttons["return-to-chat"].tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
@@ -728,13 +740,13 @@ final class HermesIOSUITests: XCTestCase {
         app.launchArguments = ["--integration-test", "--voice-fixture", "--voice-quiet-fixture"]
         app.launch()
         connectFixtureIfNeeded(app, address: "http://127.0.0.1:19149")
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
         app.buttons["New chat"].tap()
         let composer = app.textFields["chat-composer"]
         composer.tap(); composer.typeText("Mon brouillon reste privé")
         app.buttons["voice-mode"].tap()
-        let listening = app.staticTexts["I'm listening."]
-        let speaking = app.staticTexts["Hermes answers you."]
+        let listening = app.staticTexts["Listening"]
+        let speaking = app.staticTexts["Speaking"]
         XCTAssertTrue(listening.waitForExistence(timeout: 20))
         // Quiet fixture stays silent for 18 seconds: no old 15-second auto-pause.
         Thread.sleep(forTimeInterval: 16)
@@ -749,13 +761,13 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertTrue(listening.waitForExistence(timeout: 60))
         let microphone = app.buttons["voice-listen"]
         microphone.tap()
-        XCTAssertTrue(app.staticTexts["Microphone shut down."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Muted"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["voice-transcript-toggle"].exists)
         capture("44-voice-muted")
         app.buttons["return-to-chat"].tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
         XCTAssertEqual(composer.value as? String, "Mon brouillon reste privé")
-        XCTAssertFalse(app.staticTexts["Not sent · copy to try again"].exists)
+        XCTAssertFalse(app.staticTexts["Not received"].exists)
     }
 
     func testVoiceAccessibilityAndDismissal() throws {
@@ -766,7 +778,7 @@ final class HermesIOSUITests: XCTestCase {
         app.buttons["voice-mode"].tap()
         let close = app.buttons["return-to-chat"]
         XCTAssertTrue(close.waitForExistence(timeout: 5)); XCTAssertTrue(close.isHittable)
-        XCTAssertGreaterThanOrEqual(close.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(points(close.frame.height), 44)
         XCTAssertTrue(app.buttons["voice-listen"].exists)
         capture("45-voice-accessibility")
         close.tap()
@@ -779,11 +791,11 @@ final class HermesIOSUITests: XCTestCase {
         app.launchArguments = ["--integration-test", "--voice-fixture", "--voice-barge-fixture"]
         app.launch()
         connectFixtureIfNeeded(app, address: "http://127.0.0.1:19149")
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
         app.buttons["New chat"].tap()
         app.buttons["voice-mode"].tap()
-        let listening = app.staticTexts["I'm listening."]
-        let speaking = app.staticTexts["Hermes answers you."]
+        let listening = app.staticTexts["Listening"]
+        let speaking = app.staticTexts["Speaking"]
         XCTAssertTrue(listening.waitForExistence(timeout: 20))
         XCTAssertTrue(speaking.waitForExistence(timeout: 45))
         // The fixture produces microphone speech over the first PCM playback.
@@ -794,10 +806,10 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertTrue(speaking.waitForExistence(timeout: 45))
         XCTAssertTrue(listening.waitForExistence(timeout: 60))
         app.buttons["voice-listen"].tap()
-        XCTAssertTrue(app.staticTexts["Microphone shut down."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Muted"].waitForExistence(timeout: 5))
         app.buttons["return-to-chat"].tap()
         XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Not sent · copy to try again"].exists)
+        XCTAssertFalse(app.staticTexts["Not received"].exists)
     }
 
     func testNativeVoiceCanCloseAndReopenWithoutLateCapture() throws {
@@ -806,11 +818,11 @@ final class HermesIOSUITests: XCTestCase {
         app.launchArguments = ["--integration-test", "--voice-fixture", "--voice-quiet-fixture"]
         app.launch()
         connectFixtureIfNeeded(app, address: "http://127.0.0.1:19149")
-        XCTAssertTrue(app.staticTexts["Connected to Hermes"].waitForExistence(timeout: 40))
+        waitUntilConnected(timeout: 40)
         app.buttons["New chat"].tap()
         for _ in 0..<2 {
             app.buttons["voice-mode"].tap()
-            XCTAssertTrue(app.staticTexts["I'm listening."].waitForExistence(timeout: 20))
+            XCTAssertTrue(app.staticTexts["Listening"].waitForExistence(timeout: 20))
             app.buttons["return-to-chat"].tap()
             XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 5))
         }
@@ -822,6 +834,15 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertTrue(app.buttons["send-message"].isEnabled)
     }
 
+    /// An empty field reports its placeholder, whatever the placeholder says.
+    private func assertEmpty(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let value = field.value as? String ?? ""
+        XCTAssertTrue(value.isEmpty || value == field.placeholderValue, "Expected an empty field, found \(value)", file: file, line: line)
+    }
+
+    /// Frames come back as 43.999999999999986 for a 44 point control.
+    private func points(_ length: CGFloat) -> CGFloat { (length * 100).rounded() / 100 }
+
     private func assertControlsInsideComposer(in app: XCUIApplication) {
         let surface = app.otherElements["composer-surface"]
         XCTAssertTrue(surface.exists)
@@ -830,7 +851,7 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertTrue(app.buttons["message-actions"].exists)
         XCTAssertTrue(surface.frame.contains(app.buttons["message-actions"].frame), "message-actions belongs inside the composer pill")
         XCTAssertTrue(app.buttons["voice-mode"].exists || app.buttons["send-message"].exists)
-        for identifier in ["switch-profile", "app-navigation"] {
+        for identifier in ["switch-profile", "new-chat"] {
             XCTAssertLessThan(app.buttons[identifier].frame.maxY, surface.frame.minY, "\(identifier) belongs in the header")
         }
     }

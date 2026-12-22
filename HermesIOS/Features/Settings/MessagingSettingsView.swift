@@ -26,11 +26,11 @@ struct MessagingSettingsView: View {
     private var available: [JSONValue] { filtered.filter { !$0["enabled"].bool && !$0["configured"].bool } }
 
     var body: some View {
-        List {
-            AppSearchSection(text: $search, prompt: "Search in the mail…")
+        AppList {
+            AppSearchSection(text: $search, prompt: "Search channels")
             if app.demo { AccountsDemoNotice() }
             AccountsScopeSection(app: app, profile: $scope,
-                note: "Tokens, access lists and channels of \(profileTitle). They live in the .env and config.yaml of this profile on the server. Two agents cannot share the same bot.")
+                note: "Where people can message \(profileTitle). Two agents can’t share the same bot.")
             ToolFeedback(tools: store.tools)
             if store.loaded { gatewaySection }
             if !store.loaded && store.loading {
@@ -44,9 +44,9 @@ struct MessagingSettingsView: View {
                 await store.load()
             }
             .refreshable { await store.load() }
-            .appConfirm("Restarting the courier gateway?", isPresented: $restarting) {
-                Button(store.gatewayRunning ? "Restart Now" : "Start") { Task { await store.restartGateway() } }
-            } message: { Text("Channels of \(profileTitle). The current conversations on Telegram, Discord… can be briefly interrupted.") }
+            .appConfirm("Restart the messaging gateway?", isPresented: $restarting) {
+                Button(store.gatewayRunning ? "Restart now" : "Start") { Task { await store.restartGateway() } }
+            } message: { Text("\(profileTitle)’s chats on Telegram, Discord and others may pause briefly.") }
     }
 
     @ViewBuilder private var gatewaySection: some View {
@@ -63,7 +63,7 @@ struct MessagingSettingsView: View {
             }.padding(.vertical, 4)
             if let notice = store.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
         } footer: {
-            if store.restartNeeded { Text("Saved. Restart the email gateway to apply the new settings.").foregroundStyle(AppTheme.accent) }
+            if store.restartNeeded { Text("Saved. Restart the messaging gateway to apply it.").foregroundStyle(AppTheme.accent) }
         }
     }
 
@@ -81,7 +81,7 @@ struct MessagingSettingsView: View {
                 Spacer(minLength: 0)
                 if pending > 0 {
                     Text("\(pending)").font(.caption2.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(AppTheme.accent, in: Capsule()).accessibilityLabel("\(pending) pending approval requests")
+                        .background(AppTheme.blue, in: Capsule()).accessibilityLabel("\(pending) pending approval requests")
                 }
             }.padding(.vertical, 3)
         }.accessibilityIdentifier("messaging-" + id)
@@ -89,8 +89,8 @@ struct MessagingSettingsView: View {
 
     static func state(_ value: String) -> String {
         ["connected": "Connected", "connecting": "Connection", "disabled": "Off", "fatal": "Error",
-         "gateway_stopped": "Messaging gateway stopped", "not_configured": "Requires configuration",
-         "pending_restart": "Restarting required", "retrying": "New attempt", "startup_failed": "Start-up failed"][value] ?? (value.isEmpty ? "Unknown" : value)
+         "gateway_stopped": "Messaging gateway stopped", "not_configured": "Needs setup",
+         "pending_restart": "Restart needed", "retrying": "Retrying", "startup_failed": "Didn’t start"][value] ?? (value.isEmpty ? "Unknown" : value)
     }
 
     static func symbol(_ id: String) -> String {
@@ -136,7 +136,7 @@ final class AccountsMessagingStore {
             var body: [String: JSONValue] = ["env": .object(env.mapValues(JSONValue.string)), "clear_env": .array(clear.map(JSONValue.string))]
             if let enabled { body["enabled"] = .bool(enabled) }
             let result = try await tools.request("/api/messaging/platforms/" + Accounts.segment(id), method: "PUT", body: .object(body))
-            if result["hot_served"].bool { notice = "Applied to the gateway running." }
+            if result["hot_served"].bool { notice = "Applied." }
             else if gatewayRunning { restartNeeded = true }
             done = true
         }
@@ -148,7 +148,7 @@ final class AccountsMessagingStore {
         await tools.perform {
             _ = try await tools.request(gatewayRunning ? "/api/gateway/restart" : "/api/gateway/start", method: "POST")
             restartNeeded = false
-            notice = gatewayRunning ? "Restarting the ongoing gateway…" : "Starting the gateway in progress…"
+            notice = gatewayRunning ? "Restarting the gateway…" : "Starting the gateway…"
         }
         try? await Task.sleep(for: .seconds(4))
         await load()
@@ -208,7 +208,7 @@ private struct AccountsPlatformView: View {
     }
 
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 12) {
@@ -226,21 +226,21 @@ private struct AccountsPlatformView: View {
                     Task { await store.update(platformID, enabled: value) }
                 })).disabled(store.tools.busy || store.tools.app.demo)
                 if let docs = URL(string: platform["docs_url"].string), docs.scheme == "https" {
-                    Link(destination: docs) { Label("Open configuration guide", systemImage: "book") }
+                    Link(destination: docs) { Label("Open setup guide", systemImage: "book") }
                 }
             } footer: {
-                if !platform["ingress_url"].string.isEmpty { Text("Served on the shared lister of the gateway to \(platform["ingress_url"].string)") }
+                if !platform["ingress_url"].string.isEmpty { Text("Receives messages at \(platform["ingress_url"].string)") }
             }
             if platformID == "telegram" {
                 Section {
-                    Button { telegramSetup = true } label: { Label("Create a bot with Telegram", systemImage: "paperplane") }
+                    Button { telegramSetup = true } label: { Label("Create a Telegram bot", systemImage: "paperplane") }
                         .disabled(store.tools.app.demo)
-                } footer: { Text("Opens Telegram on this iPhone to create the bot, then Hermes records its token and allows you automatically.") }
+                } footer: { Text("Create the bot in Telegram on this iPhone. Hermes then saves its token and lets you in.") }
             }
             ToolFeedback(tools: store.tools)
             let basic = fields.filter { !$0["advanced"].bool }, advanced = fields.filter { $0["advanced"].bool }
             if fields.isEmpty {
-                Section { Text("This platform does not require tokens here. Use the configuration guide above, then activate it.").font(.subheadline).foregroundStyle(.secondary) }
+                Section { Text("No token needed here. Follow the setup guide above, then turn it on.").font(.subheadline).foregroundStyle(.secondary) }
             }
             if !basic.isEmpty { Section("Credentials") { ForEach(basic, id: \.["key"].string) { fieldRow($0) } } }
             if !advanced.isEmpty {
@@ -250,14 +250,14 @@ private struct AccountsPlatformView: View {
             }
             if !fields.isEmpty {
                 Section {
-                    Button("Save Changes") {
+                    Button("Save changes") {
                         let env = changes, clear = clearedLists
                         Task { if await store.update(platformID, env: env, clear: clear) { drafts = [:] } }
                     }.disabled((changes.isEmpty && clearedLists.isEmpty) || store.tools.busy || store.tools.app.demo)
-                } footer: { Text("Secret values are sent to the server of \(profileTitle), then erased from this form.") }
+                } footer: { Text("Secret values go to your Hermes server and aren’t kept here.") }
             }
             Section {
-                Button { Task { await test() } } label: { Label("Test Connection", systemImage: "checkmark.seal") }
+                Button { Task { await test() } } label: { Label("Test connection", systemImage: "checkmark.seal") }
                     .disabled(store.tools.busy || store.tools.app.demo)
                 if let testResult { Label(testResult.text, systemImage: testResult.ok ? "checkmark.circle" : "exclamationmark.triangle").font(.subheadline).foregroundStyle(testResult.ok ? .green : .orange) }
             }
@@ -265,7 +265,7 @@ private struct AccountsPlatformView: View {
         }.modernList().navigationTitle(name).navigationBarTitleDisplayMode(.inline)
             .onDisappear { drafts = [:] }
             .sheet(isPresented: $telegramSetup) { AccountsTelegramSetup(store: store) }
-            .appConfirm("Clear \(clearing ?? "") ?", isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } })) {
+            .appConfirm("Clear \(clearing ?? "")?", isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } })) {
                 Button("Clear", role: .destructive) {
                     guard let key = clearing else { return }; clearing = nil
                     Task { await store.update(platformID, clear: [key]) }
@@ -275,8 +275,8 @@ private struct AccountsPlatformView: View {
 
     private var hint: String? {
         switch platform["state"].string {
-        case "pending_restart": "Restart the gateway (previous screen) to apply this change."
-        case "gateway_stopped": "Start the gateway (previous screen) to log in."
+        case "pending_restart": "Go back and restart the gateway to apply this."
+        case "gateway_stopped": "Go back and start the gateway to connect."
         default: nil
         }
     }
@@ -290,10 +290,10 @@ private struct AccountsPlatformView: View {
             }
             Text(key).font(.caption2.monospaced()).foregroundStyle(.tertiary)
             if field["is_list"].bool {
-                TextField("Identifiers separated by commas", text: Binding(get: { drafts[key] ?? field["value"].string }, set: { drafts[key] = $0 }))
+                TextField("IDs, separated by commas", text: Binding(get: { drafts[key] ?? field["value"].string }, set: { drafts[key] = $0 }))
                     .textInputAutocapitalization(.never).autocorrectionDisabled().font(.callout.monospaced())
             } else if field["is_password"].bool {
-                SecureField(field["is_set"].bool ? "Replace current value" : "Paste Value", text: Binding(get: { drafts[key] ?? "" }, set: { drafts[key] = $0 }))
+                SecureField(field["is_set"].bool ? "Replace current value" : "Paste value", text: Binding(get: { drafts[key] ?? "" }, set: { drafts[key] = $0 }))
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             } else {
                 TextField(field["is_set"].bool ? "Replace current value" : "Value", text: Binding(get: { drafts[key] ?? "" }, set: { drafts[key] = $0 }))
@@ -301,7 +301,7 @@ private struct AccountsPlatformView: View {
             }
             HStack {
                 if !field["is_list"].bool {
-                    AccountsStatusLabel(set: field["is_set"].bool, text: field["is_set"].bool ? "Credentials \(Accounts.maskedHint(field["redacted_value"].string))" : "Undefined")
+                    AccountsStatusLabel(set: field["is_set"].bool, text: field["is_set"].bool ? "Saved \(Accounts.maskedHint(field["redacted_value"].string))" : "Not set")
                 }
                 Spacer(minLength: 0)
                 if field["is_set"].bool && !field["is_list"].bool {
@@ -322,7 +322,7 @@ private struct AccountsPlatformView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(request["user_name"].string.isEmpty ? request["user_id"].string : request["user_name"].string).font(.subheadline)
-                            Text(request["age_minutes"].int < 1 ? "just now" : "ago \(request["age_minutes"].int) min").font(.caption).foregroundStyle(.secondary)
+                            Text(request["age_minutes"].int < 1 ? "just now" : "\(request["age_minutes"].int) min ago").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Button("Approve") { Task { await store.approve(request) } }.buttonStyle(.borderless)
@@ -366,11 +366,11 @@ private struct AccountsTelegramSetup: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 if status == "idle" || status == "error" {
                     Section {
-                        TextField("Name of bot", text: $botName)
-                    } footer: { Text("Telegram opens to create the bot. Then come back here: Hermes recovers his token automatically.") }
+                        TextField("Bot name", text: $botName)
+                    } footer: { Text("Create the bot in Telegram, then come back here. Hermes gets its token by itself.") }
                     Button("Open Telegram") { Task { await start() } }.disabled(botName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 if status == "waiting" {
@@ -383,12 +383,12 @@ private struct AccountsTelegramSetup: View {
                     Section {
                         Label("Bot \(ready["bot_username"].string.isEmpty ? "" : "@" + ready["bot_username"].string) ready", systemImage: "checkmark.circle").foregroundStyle(.green)
                         Button("Save and allow") { Task { await apply() } }.disabled(store.tools.busy)
-                    } footer: { Text("Only your Telegram account (ID \(ready["owner_user_id"].displayText)) can talk to this bot. The gateway will then restart.") }
+                    } footer: { Text("Only your Telegram account (ID \(ready["owner_user_id"].displayText)) can talk to this bot. The gateway restarts next.") }
                 }
-                if status == "done" { Section { Label(message ?? "Telegram is configured.", systemImage: "checkmark.circle.fill").foregroundStyle(.green) } }
+                if status == "done" { Section { Label(message ?? "Telegram is set up.", systemImage: "checkmark.circle.fill").foregroundStyle(.green) } }
                 if let message, status == "error" { Section { Text(message).foregroundStyle(AppTheme.accent) } }
                 ToolFeedback(tools: store.tools)
-            }.modernList().navigationTitle("Configure Telegram").navigationBarTitleDisplayMode(.inline)
+            }.modernList().navigationTitle("Set up Telegram").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     AppToolbarItem(placement: .cancellationAction) {
                         Button(status == "done" ? "Completed" : "Cancel") { Task { await cancel(); dismiss() } }
@@ -426,7 +426,7 @@ private struct AccountsTelegramSetup: View {
             let result = try await store.tools.request(pairingPath + "/apply", method: "POST",
                 body: ["allowed_user_ids": [.string(ready["owner_user_id"].displayText)]])
             status = "done"
-            message = result["needs_restart"].bool ? "Saved. Restart the email gateway to connect the bot." : "Telegram is configured and the gateway restarts."
+            message = result["needs_restart"].bool ? "Saved. Restart the messaging gateway to connect the bot." : "Telegram is set up. The gateway is restarting."
         }
         await store.load()
     }

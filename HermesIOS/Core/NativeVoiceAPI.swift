@@ -83,13 +83,13 @@ struct NativeVoiceAPI {
         try Task.checkCancellation()
         let result = try await audioRequest("/api/audio/transcribe", body: [
             "data_url": .string(dataURL), "mime_type": .string(mimeType)
-        ], unavailable: "This Hermes server does not support transcription from your iPhone. Update Hermes or check that its audio API is accessible at this address.")
+        ], unavailable: "This Hermes server can’t transcribe audio from your iPhone. Update Hermes, or check that its audio service works at this address.")
         return result["transcript"].string.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func speech(_ text: String) async throws -> String {
         let result = try await audioRequest("/api/audio/speak", body: ["text": .string(text)],
-            unavailable: "This Hermes server does not offer voice playback on the iPhone. The answer remains in the chat. Update Hermes or check access to its audio API.")
+            unavailable: "This Hermes server can’t play its voice on your iPhone. The reply is in the chat. Update Hermes, or check its audio service.")
         return result["data_url"].string
     }
 

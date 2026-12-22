@@ -9,124 +9,132 @@ struct ChatHeaderContainer: View {
     let newChat: () -> Void
     let switchAgent: () -> Void
     let history: () -> Void
-    let menu: () -> Void
+
+    private var activity: String? {
+        let transcript = model.transcript
+        if transcript.approval != nil { return "Needs your approval" }
+        if transcript.clarification != nil || transcript.credential != nil { return "Needs your answer" }
+        return transcript.running ? transcript.activity.map { name in transcript.toolSteps.last { $0.name == name }.map { $0.title + "…" } ?? name } ?? "Replying…" : nil
+    }
+
+    private var connection: String? {
+        guard !model.demo else { return nil }
+        return switch model.status {
+        case .connected: nil
+        case .problem(.signIn): "Signed out · Saved copy"
+        case .problem: "Offline · Saved copy"
+        case .checking, .connecting: model.status.label
+        }
+    }
 
     var body: some View {
+        let agent = model.agent?.title ?? "Hermes"
+        let title = model.selected?.title ?? ""
         ChatHeader(
             model: model,
-            title: model.selected?.title ?? "New chat",
-            showsConnection: model.state != .connected && !model.demo,
-            agentTitle: model.agent?.title ?? "Hermes",
-            connectionName: model.activeConnection?.name ?? (model.demo ? "Interactive demo" : ""),
-            demo: model.demo,
-            hasConversation: model.selected != nil,
+            agentTitle: agent, agentName: model.agent?.name ?? model.profile,
+            // The agent's own chat has no name worth repeating under the agent's.
+            title: title == agent || title == "Bot Chat" ? "" : title,
+            demo: model.demo, connection: connection, activity: activity,
+            hasConversation: model.selected?.storedID.isEmpty == false,
             actionsDisabled: model.transcript.running || model.sending || model.voiceActive || model.state != .connected,
-            hasUnread: model.hasUnread(profile: model.profile), agentName: model.agent?.name ?? "default",
-            running: model.transcript.running, activity: model.transcript.approval != nil ? "Waiting for approval" : model.transcript.clarification != nil ? "Waiting for your answer" : model.transcript.activity,
-            compress: compress, newChat: newChat, switchAgent: switchAgent, history: history, menu: menu
+            compress: compress, newChat: newChat, switchAgent: switchAgent, history: history
         ).equatable()
     }
 }
 
 struct ChatHeader: View, Equatable {
     let model: AppModel
-    let title: String
-    let showsConnection: Bool
     let agentTitle: String
-    let connectionName: String
+    let agentName: String
+    let title: String
     let demo: Bool
+    /// Set while the connection needs a word.
+    let connection: String?
+    /// What the agent is doing, while a reply is running.
+    let activity: String?
     let hasConversation: Bool
     let actionsDisabled: Bool
-    let hasUnread: Bool
-    let agentName: String
-    /// A reply is running: the orb works and the second line says what the agent is doing.
-    let running: Bool
-    let activity: String?
     let compress: () -> Void
     let newChat: () -> Void
     let switchAgent: () -> Void
     let history: () -> Void
-    let menu: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicType
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.model === rhs.model && lhs.title == rhs.title && lhs.showsConnection == rhs.showsConnection
-            && lhs.agentTitle == rhs.agentTitle && lhs.connectionName == rhs.connectionName && lhs.demo == rhs.demo && lhs.hasConversation == rhs.hasConversation
-            && lhs.actionsDisabled == rhs.actionsDisabled && lhs.hasUnread == rhs.hasUnread && lhs.agentName == rhs.agentName
-            && lhs.running == rhs.running && lhs.activity == rhs.activity
+        lhs.model === rhs.model && lhs.title == rhs.title && lhs.connection == rhs.connection && lhs.demo == rhs.demo
+            && lhs.agentTitle == rhs.agentTitle && lhs.hasConversation == rhs.hasConversation
+            && lhs.actionsDisabled == rhs.actionsDisabled && lhs.agentName == rhs.agentName && lhs.activity == rhs.activity
     }
 
     var body: some View {
-        // Menu on the left, the agent in the middle, the conversation actions on the right: one thing per place.
-        // The conversation list lives in the menu (Conversations); its unread dot rides on the menu button.
-        HStack(spacing: 8) {
-            HeaderCircle(symbol: "line.3.horizontal", label: "Menu", id: "app-navigation", badge: hasUnread, action: menu)
-            agentCapsule.frame(maxWidth: .infinity)
-            if hasConversation {
-                AppMenu {
-                    AppMenuButton("Conversations", systemImage: "bubble.left.and.bubble.right") { history() }
-                    AppMenuButton("Create a branch", systemImage: "arrow.triangle.branch") { Task { await model.branchConversation() } }
-                    AppMenuButton("Summarize Context", systemImage: "arrow.down.right.and.arrow.up.left") { compress() }
-                } label: { HeaderCircleLabel(symbol: "ellipsis", badge: false) }
-                    .disabled(actionsDisabled)
-                    .accessibilityLabel("Conversation actions")
+        // The agent on the left, the conversation actions on the right. Everything else lives in the four tabs below.
+        Group {
+            if dynamicType.isAccessibilitySize {
+                // The name keeps a full line, whatever the text size.
+                VStack(alignment: .leading, spacing: 4) {
+                    agent
+                    HStack(spacing: 8) { status.frame(maxWidth: .infinity, alignment: .leading); actions }
+                }
+            } else {
+                HStack(spacing: 8) { agent.frame(maxWidth: .infinity, alignment: .leading); actions }
             }
-            HeaderCircle(symbol: "square.and.pencil", label: "New chat", id: "new-chat", tint: AppTheme.accent) { Haptics.select(); newChat() }
         }.padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 10)
     }
 
-    /// The agent, as a pill: tap to switch. The conversation (or the connection) is its second line.
-    private var agentCapsule: some View {
-        Button { Haptics.select(); switchAgent() } label: {
-            HStack(spacing: 9) {
-                AgentAvatar(name: agentName, size: 32)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(agentTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    if showsConnection {
-                        ConnectionIndicator(model: model).font(.caption2).lineLimit(1)
-                    } else if running {
-                        Text(activity ?? "Thinking…").font(.caption2).foregroundStyle(AppTheme.accent).lineLimit(1)
-                            .contentTransition(.opacity).animation(.easeInOut(duration: 0.2), value: activity)
-                    } else {
-                        Text(hasConversation ? title : connectionName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                            .accessibilityLabel(demo ? "Interactive demo" : "Connected to Hermes")
-                            .accessibilityIdentifier("connection-status")
-                    }
-                }.frame(alignment: .leading)
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary).accessibilityHidden(true)
-            }.padding(.leading, 8).padding(.trailing, 12).frame(minHeight: 44)
+    @ViewBuilder private var actions: some View {
+        if hasConversation {
+            AppMenu {
+                AppMenuButton("History", systemImage: "clock.arrow.circlepath") { history() }
+                AppMenuButton("Create a branch", systemImage: "arrow.triangle.branch") { Task { await model.branchConversation() } }
+                AppMenuButton("Summarize this chat", systemImage: "arrow.down.right.and.arrow.up.left") { compress() }
+            } label: { HeaderCircleLabel(symbol: "ellipsis") }
+                .disabled(actionsDisabled)
+                .accessibilityLabel("Chat actions").accessibilityIdentifier("chat-actions")
+        }
+        Button { Haptics.select(); newChat() } label: { HeaderCircleLabel(symbol: "square.and.pencil", tint: AppTheme.accent) }
+            .buttonStyle(.plain).accessibilityLabel("New chat").accessibilityIdentifier("new-chat")
+    }
 
-                .contentShape(Capsule())
-        }.buttonStyle(.plain).accessibilityLabel("Change agent: \(agentTitle)").accessibilityIdentifier("switch-profile")
+    /// Tap to switch agent. The chat, the activity or the connection is the second line.
+    private var agent: some View {
+        Button { Haptics.select(); switchAgent() } label: {
+            HStack(spacing: 10) {
+                AgentAvatar(name: agentName, size: 36)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text(agentTitle).font(.headline).lineLimit(dynamicType.isAccessibilitySize ? 2 : 1)
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary).accessibilityHidden(true)
+                    }
+                    if !dynamicType.isAccessibilitySize { status }
+                }
+            }.padding(.leading, 4).padding(.trailing, 8).frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel("Change agent: \(agentTitle)").accessibilityValue(spokenStatus).accessibilityIdentifier("switch-profile")
+    }
+
+    private var spokenStatus: String { connection ?? activity ?? (demo ? "Demo" : "Connected to Hermes") }
+
+    @ViewBuilder private var status: some View {
+        let line = connection ?? activity ?? (title.isEmpty ? (demo ? "Demo" : "Connected") : title)
+        HStack(spacing: 5) {
+            if connection != nil { Circle().fill(Color.orange).frame(width: 6, height: 6).accessibilityHidden(true) }
+            Text(line).lineLimit(1)
+        }.font(.caption).foregroundStyle(connection == nil && activity != nil ? AppTheme.accent : .secondary)
+            .contentTransition(.opacity).animation(.easeInOut(duration: 0.2), value: line)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenStatus)
+            .accessibilityIdentifier("connection-status")
     }
 }
 
 private struct HeaderCircleLabel: View {
     let symbol: String
-    var badge = false
     var tint: Color = .primary
     var body: some View {
         Image(systemName: symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(tint)
             .frame(width: 40, height: 40)
             .background(AppTheme.surface, in: Circle())
             .overlay(Circle().strokeBorder(AppTheme.line))
-            .overlay(alignment: .topTrailing) {
-                if badge { Circle().fill(AppTheme.accent).frame(width: 9, height: 9).overlay(Circle().strokeBorder(AppTheme.background, lineWidth: 2)).accessibilityHidden(true) }
-            }
             .frame(width: 44, height: 44).contentShape(Rectangle())
-    }
-}
-
-private struct HeaderCircle: View {
-    let symbol: String
-    let label: String
-    let id: String
-    var badge = false
-    var tint: Color = .primary
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) { HeaderCircleLabel(symbol: symbol, badge: badge, tint: tint) }
-            .buttonStyle(.plain).accessibilityLabel(label).accessibilityIdentifier(id)
     }
 }

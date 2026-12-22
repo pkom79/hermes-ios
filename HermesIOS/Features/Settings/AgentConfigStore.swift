@@ -25,7 +25,7 @@ final class AgentConfigStore {
     var demo: Bool { app.demo }
     var loaded: Bool { !fields.isEmpty }
     var title: String { app.profiles.first { $0.name == profile }?.title ?? (profile == "default" ? "Hermes" : profile.capitalized) }
-    var serverName: String { app.activeConnection?.name ?? "Interactive demo" }
+    var serverName: String { app.activeConnection?.name ?? "Demo" }
 
     /// Fields the desktop shows although `DEFAULT_CONFIG` does not declare them.
     private static let extraFields: [String: JSONValue] = ["agent.reasoning_effort": ["type": "string"]]
@@ -158,7 +158,7 @@ final class AgentConfigStore {
         let result = try await tools.request("/api/model/set", method: "POST", body: body)
         if result["confirm_required"].bool {
             let message = result["confirm_message"].string
-            return .needsConfirmation(message.isEmpty ? "This model can result in high costs. Hermes asks for your confirmation before using it." : message)
+            return .needsConfirmation(message.isEmpty ? "This model can be expensive. Confirm before using it." : message)
         }
         return .done
     }

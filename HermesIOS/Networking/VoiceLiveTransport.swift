@@ -56,7 +56,7 @@ final class VoiceLiveTransport: NSObject {
     func start(history: JSONValue, exchange: @MainActor (JSONValue) async throws -> JSONValue) async throws {
         let permission = await AVAudioApplication.requestRecordPermission()
         try check()
-        guard permission else { throw RPCFailure("Allow the microphone in iPhone settings.") }
+        guard permission else { throw RPCFailure("Allow the microphone in iPhone Settings.") }
         let audio = RTCAudioSession.sharedInstance()
         audio.lockForConfiguration()
         let settings = RTCAudioSessionConfiguration.webRTC()
@@ -68,7 +68,7 @@ final class VoiceLiveTransport: NSObject {
         let config = RTCConfiguration()
         config.sdpSemantics = .unifiedPlan
         guard let peer = factory.peerConnection(with: config, constraints: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil), delegate: self) else {
-            throw RPCFailure("Could not prepare audio live.")
+            throw RPCFailure("Live audio couldn’t start.")
         }
         self.peer = peer
         let track = factory.audioTrack(withTrackId: "hermes-microphone")
@@ -76,12 +76,12 @@ final class VoiceLiveTransport: NSObject {
         microphone = track
         peer.add(track, streamIds: ["hermes-voice"])
         let channel = peer.dataChannel(forLabel: "oai-events", configuration: RTCDataChannelConfiguration())
-        guard let channel else { throw RPCFailure("Could not prepare GPT-Live.") }
+        guard let channel else { throw RPCFailure("GPT-Live couldn’t start.") }
         self.channel = channel; channel.delegate = self
         let offer: String = try await withCheckedThrowingContinuation { continuation in
             peer.offer(for: RTCMediaConstraints(mandatoryConstraints: ["OfferToReceiveAudio": "true"], optionalConstraints: nil)) { description, error in
                 if let description { continuation.resume(returning: description.sdp) }
-                else { continuation.resume(throwing: RPCFailure(error?.localizedDescription ?? "Audio offer unavailable.")) }
+                else { continuation.resume(throwing: RPCFailure(error?.localizedDescription ?? "GPT-Live couldn’t start on this iPhone.")) }
             }
         }
         try check()
@@ -90,15 +90,15 @@ final class VoiceLiveTransport: NSObject {
         while peer.iceGatheringState != .complete && Date() < deadline {
             try await Task.sleep(for: .milliseconds(50)); try check()
         }
-        guard let sdp = peer.localDescription?.sdp else { throw RPCFailure("Audio offer unavailable.") }
+        guard let sdp = peer.localDescription?.sdp else { throw RPCFailure("GPT-Live couldn’t start on this iPhone.") }
         let result = try await exchange(["sdp": .string(sdp), "history": history])
         try check()
-        guard result["ok"].bool, !result["transport"]["sdp"].string.isEmpty else { throw RPCFailure("Hermes couldn't open GPT-Live.") }
+        guard result["ok"].bool, !result["transport"]["sdp"].string.isEmpty else { throw RPCFailure("Hermes couldn’t open GPT-Live.") }
         try await setDescription(result["transport"]["sdp"].string, local: false)
         let readyDeadline = Date().addingTimeInterval(30)
         while !started {
             try check()
-            guard Date() < readyDeadline else { throw RPCFailure("GPT-Live did not start. Check the connection and access to the model on the server.") }
+            guard Date() < readyDeadline else { throw RPCFailure("GPT-Live didn’t start. Check the connection, and that your server can use the model.") }
             try await Task.sleep(for: .milliseconds(50))
         }
     }
@@ -121,7 +121,7 @@ final class VoiceLiveTransport: NSObject {
         try check()
         guard started, let channel, channel.readyState == .open,
               channel.bufferedAmount < 256_000, channel.sendData(RTCDataBuffer(data: try event.data(), isBinary: false)) else {
-            throw RPCFailure("The voice link has been interrupted. Hermes' response remains in the chat.")
+            throw RPCFailure("The call was interrupted. Hermes’ reply is in the chat.")
         }
         receipts.sent(event, now: ProcessInfo.processInfo.systemUptime)
         if event["type"].string == "session.commentary.append" { mark("commentary_sent") }
@@ -150,7 +150,7 @@ final class VoiceLiveTransport: NSObject {
         receipts.receive(event)
         switch event["type"].string {
         case "session.started": started = true
-        case "session.closed": failure = "The GPT-Live conversation is over. Reactivate the microphone to resume."
+        case "session.closed": failure = "The GPT-Live chat ended. Turn the microphone back on to resume."
         case "session.commentary.appended": mark("commentary_received")
         case "session.output_transcript.delta": mark("spoken_transcript")
         case "session.delegation.created": mark("delegation_received")
@@ -168,7 +168,7 @@ extension VoiceLiveTransport: RTCDataChannelDelegate, RTCPeerConnectionDelegate 
         let ended = dataChannel.readyState == .closed
         Task { @MainActor [weak self] in
             guard let self, !self.closed, ended else { return }
-            self.failure = "The GPT-Live link has been closed."
+            self.failure = "GPT-Live ended the call."
         }
     }
     nonisolated func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
@@ -179,7 +179,7 @@ extension VoiceLiveTransport: RTCDataChannelDelegate, RTCPeerConnectionDelegate 
         let failed = state == .failed || state == .disconnected
         Task { @MainActor [weak self] in
             guard let self, !self.closed, failed else { return }
-            self.failure = "The GPT-Live audio connection has been interrupted."
+            self.failure = "The GPT-Live call was interrupted."
         }
     }
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}

@@ -26,7 +26,7 @@ struct VoiceView: View {
                             .aspectRatio(1, contentMode: .fit)
                             .padding(.bottom, 18)
                         VStack(spacing: 10) {
-                            Text(app.demo ? "Let's just talk." : conversation.title)
+                            Text(app.demo ? "Voice demo" : conversation.title)
                                 .font(.system(.title, design: .default)).tracking(-0.4)
                                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                                 .id(conversation.title).transition(.opacity)
@@ -67,7 +67,7 @@ struct VoiceView: View {
             .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; conversation.pause() }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
                 if (notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue {
-                    conversation.systemInterrupted("Audio has been interrupted. Reactivate the microphone when you're ready.")
+                    conversation.systemInterrupted("The audio was interrupted. Turn the microphone back on when you’re ready.")
                 }
             }
             // Route changes (speaker, Bluetooth, headphones) are absorbed by the audio engine,
@@ -75,10 +75,10 @@ struct VoiceView: View {
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { notification in
                 guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
                       AVAudioSession.RouteChangeReason(rawValue: raw) == .noSuitableRouteForCategory else { return }
-                conversation.systemInterrupted("No usable audio output. Reactivate the microphone when the iPhone is ready.")
+                conversation.systemInterrupted("No speaker or headphones are available. Turn the microphone back on when they are.")
             }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.mediaServicesWereResetNotification)) { _ in
-                conversation.systemInterrupted("Audio from the iPhone has restarted. Reactivate the microphone to resume.")
+                conversation.systemInterrupted("The iPhone’s audio restarted. Turn the microphone back on to resume.")
             }
         }.presentationBackground(AppTheme.background)
     }
@@ -99,17 +99,17 @@ struct VoiceView: View {
             .background(AppTheme.surface, in: Capsule())
             .overlay(Capsule().strokeBorder(AppTheme.line))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Voice conversation with \(app.agent?.title ?? "Hermes")")
+            .accessibilityLabel("Voice chat with \(app.agent?.title ?? "Hermes")")
     }
 
     /// A hint only when the call needs the person to do something; the state title says the rest.
     private var guidance: String? {
-        if app.demo { return "Connect your Hermes to talk to your agent." }
-        if conversation.requiresStandardMode { return "Choose the standard voice for this call." }
-        if conversation.inputMuted { return "You can keep listening." }
+        if app.demo { return "Connect to Hermes to talk to your agent." }
+        if conversation.requiresStandardMode { return "Use the standard voice for this call." }
+        if conversation.inputMuted { return "Hermes can’t hear you. You can still hear Hermes." }
         switch conversation.phase {
-        case .waiting: return "Answer in the chat, then the conversation will resume."
-        case .paused: return "Reactivate the microphone when you're ready."
+        case .waiting: return "Answer in the chat, and the voice chat continues."
+        case .paused: return "Turn the microphone back on when you’re ready."
         default: return nil
         }
     }
@@ -125,7 +125,7 @@ struct VoiceView: View {
 
     private var standardModePrompt: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("GPT-Live is not available for this call. You can try again from the voice menu or use the standard voice.")
+            Text("GPT-Live isn’t available for this call. Try again from the voice menu, or use the standard voice.")
                 .font(.subheadline).foregroundStyle(.secondary)
             Button("Use standard voice") { conversation.chooseStandard() }
                 .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
@@ -174,7 +174,7 @@ struct VoiceView: View {
             Button { conversation.pause(); returnToChat() } label: {
                 VStack(spacing: 9) {
                     Image(systemName: "xmark").font(.system(size: 20, weight: .medium)).frame(width: 64, height: 64)
-                        .foregroundStyle(.white).background(AppTheme.accent, in: Circle())
+                        .foregroundStyle(.white).background(AppTheme.blue, in: Circle())
                     Text(typeSize.isAccessibilitySize ? "End" : "Done").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity)
             }.accessibilityLabel("Finish and return to the chat").accessibilityIdentifier("return-to-chat")

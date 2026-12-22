@@ -33,17 +33,17 @@ struct PluginsSettingsView: View {
     }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Find an extension")
             if app.demo { AccountsDemoNotice() }
             AccountsScopeSection(app: app, profile: $scope,
-                note: "Extensions install and activate for \(profileTitle). Their secret keys go into the .env of this profile.")
+                note: "Extensions are installed for \(profileTitle) only.")
             ToolFeedback(tools: tools)
             if let notice { Section { Label(notice, systemImage: "info.circle").font(.subheadline) } }
             Section {
                 if !loaded && tools.loading { SkeletonRows(count: 4) }
                 else if rows.isEmpty {
-                    Text(search.isEmpty ? "No extension installed at the moment." : "No extension matches.").font(.subheadline).foregroundStyle(.secondary)
+                    Text(search.isEmpty ? "No extensions installed." : "No matching extensions.").font(.subheadline).foregroundStyle(.secondary)
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     NavigationLink { AccountsPluginDetail(tools: tools, plugins: $plugins, key: row["key"].string, name: row["name"].string, profileTitle: profileTitle) } label: { pluginLabel(row) }
@@ -51,10 +51,10 @@ struct PluginsSettingsView: View {
             } header: { Text("Installed") }
             Section {
                 NavigationLink { AccountsPluginCatalog(tools: tools, installed: plugins) { Task { await load() } } } label: {
-                    Label("Catalogue of extensions", systemImage: "square.grid.2x2")
+                    Label("Browse extensions", systemImage: "square.grid.2x2")
                 }
                 Toggle("Show built-in extensions", isOn: $showBuiltIn)
-            } footer: { Text("The built-in extensions (providers, platforms, etc.) are enabled by default and are set from their own screen.") }
+            } footer: { Text("Built-in extensions are on by default and have their own settings screens.") }
         }.modernList().navigationTitle("Extensions").navigationBarTitleDisplayMode(.inline)
             .task(id: scope) {
                 if tools.profile != scope { tools = NativeToolSession(app, profile: scope); plugins = []; loaded = false; notice = nil }
@@ -82,7 +82,7 @@ struct PluginsSettingsView: View {
     private func load() async {
         if app.demo {
             plugins = [["name": "disk-cleanup", "key": "disk-cleanup", "version": "1.0", "description": "Cleans the agent's temporary files.", "source": "bundled", "status": "enabled"],
-                       ["name": "kanban", "key": "kanban", "version": "0.4", "description": "Project tables shared with your agents.", "source": "user", "status": "enabled"]]
+                       ["name": "kanban", "key": "kanban", "version": "0.4", "description": "Project boards shared with your agents.", "source": "user", "status": "enabled"]]
             loaded = true; return
         }
         do {
@@ -111,7 +111,7 @@ private struct AccountsPluginDetail: View {
     private var removable: Bool { !["bundled", "entrypoint"].contains(row["source"].string) }
 
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(name).font(.headline)
@@ -122,7 +122,7 @@ private struct AccountsPluginDetail: View {
                 Toggle("Enabled", isOn: Binding(get: { row["status"].string == "enabled" }, set: { value in Task { await toggle(value) } }))
                     .disabled(key.isEmpty || tools.busy || tools.app.demo)
             } footer: {
-                if key.isEmpty { Text("This Hermes server is too old to enable this extension from the app.") }
+                if key.isEmpty { Text("Update Hermes to turn on this extension from the app.") }
             }
             if let notice { Section { Label(notice, systemImage: "info.circle").font(.subheadline) } }
             ToolFeedback(tools: tools)
@@ -139,7 +139,7 @@ private struct AccountsPluginDetail: View {
             if !schema.isEmpty {
                 Section {
                     ForEach(schema, id: \.["key"].string) { field in settingField(field) }
-                } header: { Text("Settings") } footer: { Text("The secret fields are written in the .env of \(profileTitle) and are never returned to the app.") }
+                } header: { Text("Settings") } footer: { Text("Secret values are saved on the server and never sent back to the app.") }
                 Section {
                     Button("Save") { Task { await saveSettings() } }.disabled(tools.busy || tools.app.demo || (values.isEmpty && secrets.values.allSatisfy(\.isEmpty)))
                 }
@@ -148,7 +148,7 @@ private struct AccountsPluginDetail: View {
                 Section {
                     if row["update_available"].bool {
                         Button { Task { await update(accept: false) } } label: {
-                            Label("Update" + (row["catalog_version"].string.isEmpty ? "" : " vers \(row["catalog_version"].string)"), systemImage: "arrow.down.circle")
+                            Label("Update" + (row["catalog_version"].string.isEmpty ? "" : " to \(row["catalog_version"].string)"), systemImage: "arrow.down.circle")
                         }.disabled(tools.busy || !row["pinned_sha"].string.isEmpty)
                     }
                     if removable { Button("Uninstall", role: .destructive) { removing = true }.disabled(tools.busy || tools.app.demo) }
@@ -156,7 +156,7 @@ private struct AccountsPluginDetail: View {
             }
         }.modernList().navigationTitle(name).navigationBarTitleDisplayMode(.inline)
             .onDisappear { secrets = [:] }
-            .appConfirm("Uninstall \(name) ?", isPresented: $removing) {
+            .appConfirm("Uninstall \(name)?", isPresented: $removing) {
                 Button("Uninstall", role: .destructive) {
                     Task {
                         var ok = false
@@ -165,9 +165,9 @@ private struct AccountsPluginDetail: View {
                     }
                 }
             } message: { Text("Extension files are deleted from the server.") }
-            .appConfirm("This update expands the capacity of the extension.", isPresented: Binding(get: { consent != nil }, set: { if !$0 { consent = nil } })) {
+            .appConfirm("This update lets the extension do more.", isPresented: Binding(get: { consent != nil }, set: { if !$0 { consent = nil } })) {
                 Button("Accept and update") { consent = nil; Task { await update(accept: true) } }
-            } message: { Text("Check what she can do before accepting: \(consent?["delta"].displayText ?? "")") }
+            } message: { Text("What it adds: \(consent?["delta"].displayText ?? "")") }
     }
 
     @ViewBuilder private func settingField(_ field: JSONValue) -> some View {
@@ -180,11 +180,11 @@ private struct AccountsPluginDetail: View {
                 Toggle(label, isOn: Binding(get: { current.bool }, set: { values[id] = .bool($0) }))
             case "enum":
                 AppPicker(title: label, selection: Binding(get: { current.displayText }, set: { values[id] = .string($0) }),
-                          options: (field["choices"].array.map(\.displayText).contains(current.displayText) ? [] : [(value: current.displayText, label: current.displayText.isEmpty ? "Undefined" : current.displayText)])
+                          options: (field["choices"].array.map(\.displayText).contains(current.displayText) ? [] : [(value: current.displayText, label: current.displayText.isEmpty ? "Not set" : current.displayText)])
                               + field["choices"].array.map(\.displayText).map { (value: $0, label: $0) })
             case "secret":
                 Text(label).font(.subheadline.weight(.medium))
-                SecureField(field["has_value"].bool ? "Configured · leave empty to keep" : "Paste Value",
+                SecureField(field["has_value"].bool ? "Saved. Leave empty to keep it." : "Paste value",
                             text: Binding(get: { secrets[field["env"].string] ?? "" }, set: { secrets[field["env"].string] = $0 }))
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             case "number":
@@ -214,7 +214,7 @@ private struct AccountsPluginDetail: View {
         await tools.perform {
             let result = try await tools.request("plugins.manage", body: ["action": "toggle", "key": .string(key), "enable": .bool(enable)], rpc: true)
             replace(result)
-            notice = result["restart_required"].bool ? "This change takes effect at the next Hermes restart." : nil
+            notice = result["restart_required"].bool ? "Takes effect after Hermes restarts." : nil
         }
     }
 
@@ -229,9 +229,9 @@ private struct AccountsPluginDetail: View {
                 replace(try await tools.request("plugins.manage", body: ["action": "settings", "key": .string(key), "values": .object(values)], rpc: true))
                 values = [:]
             }
-            notice = "Saved settings."
+            notice = "Settings saved."
         }
-        if notice == "Saved settings.", let list = try? await tools.request("plugins.manage", body: ["action": "list"], rpc: true)["plugins"].array { plugins = list }
+        if notice == "Settings saved.", let list = try? await tools.request("plugins.manage", body: ["action": "list"], rpc: true)["plugins"].array { plugins = list }
     }
 
     private func update(accept: Bool) async {
@@ -266,12 +266,12 @@ private struct AccountsPluginCatalog: View {
     private var validPin: Bool { pin.isEmpty || (pin.count == 40 && pin.allSatisfy(\.isHexDigit)) }
 
     var body: some View {
-        List {
-            Section { Text("Install only sources of trust. Hermes catalog entries are installed from their verified commit.").font(.caption).foregroundStyle(.secondary) }
+        AppList {
+            Section { Text("Only install extensions you trust. Those in the Hermes catalog have been checked.").font(.caption).foregroundStyle(.secondary) }
             ToolFeedback(tools: tools)
             if let result { Section { Label(result, systemImage: "info.circle").font(.subheadline) } }
-            Section("Hermes Catalogue") {
-                if entries.isEmpty && !tools.busy { Text(tools.app.demo ? "Connect your Hermes to browse the chatalog." : "Catalog empty or unavailable.").font(.subheadline).foregroundStyle(.secondary) }
+            Section("Hermes catalog") {
+                if entries.isEmpty && !tools.busy { Text(tools.app.demo ? "Connect to Hermes to browse the catalog." : "The catalog is empty or unavailable.").font(.subheadline).foregroundStyle(.secondary) }
                 ForEach(entries, id: \.["name"].string) { entry in
                     HStack(alignment: .top, spacing: 10) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -293,23 +293,23 @@ private struct AccountsPluginCatalog: View {
                 TextField("Pin a commit (optional)", text: $pin).textInputAutocapitalization(.never).autocorrectionDisabled().font(.callout.monospaced())
                 Button("Install") { confirmGit = true }.disabled(repository.trimmingCharacters(in: .whitespaces).isEmpty || !validPin || tools.busy || tools.app.demo)
             } header: { Text("Install from Git") } footer: {
-                Text(validPin ? "Leave the commit blank to use the latest version. Use HTTPS and verify the repository before installing." : "The SHA must contain exactly 40 characters.")
+                Text(validPin ? "Leave the commit blank for the latest version. Check the repository before installing." : "A full commit ID has 40 characters.")
             }
         }.modernList().navigationTitle("Catalogue").navigationBarTitleDisplayMode(.inline)
             .task { await load() }
-            .appConfirm("Install \(installing?["name"].string ?? "") ?", isPresented: Binding(get: { installing != nil }, set: { if !$0 { installing = nil } })) {
+            .appConfirm("Install \(installing?["name"].string ?? "")?", isPresented: Binding(get: { installing != nil }, set: { if !$0 { installing = nil } })) {
                 Button("Install and enable") {
                     guard let entry = installing else { return }; installing = nil
                     Task { await install(["action": "install", "catalog_name": .string(entry["name"].string), "enable": true], label: entry["name"].string) }
                 }
-            } message: { Text("Enter the Hermes catalogue, installed from its verified commit \(installing?["sha"].string.prefix(7) ?? "").") }
-            .appConfirm("Installing from this depot?", isPresented: $confirmGit) {
+            } message: { Text("From the Hermes catalog, at its checked commit \(installing?["sha"].string.prefix(7) ?? "").") }
+            .appConfirm("Install from this repository?", isPresented: $confirmGit) {
                 Button("Install and enable") {
                     var body: [String: JSONValue] = ["action": "install", "identifier": .string(repository.trimmingCharacters(in: .whitespaces)), "enable": true]
                     if !pin.isEmpty { body["ref"] = .string(pin.lowercased()) }
                     Task { await install(body, label: repository) }
                 }
-            } message: { Text("The code of this repository will run on your Hermes server. Set up only sources of trust.") }
+            } message: { Text("This repository’s code will run on your Hermes server. Only continue if you trust it.") }
     }
 
     private func load() async {

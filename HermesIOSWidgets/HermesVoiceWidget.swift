@@ -11,7 +11,7 @@ struct HermesVoiceWidget: Widget {
                 .containerBackground(for: .widget) { WidgetBackground() }
         }
         .configurationDisplayName("Talk to Hermes")
-        .description("Start a voice conversation in one gesture.")
+        .description("Start a voice chat with one tap.")
         .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
         .contentMarginsDisabled()
     }

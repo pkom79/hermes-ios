@@ -5,17 +5,17 @@ struct MemoryView: View {
     @State private var home = ""
     init(app: AppModel) { _tools = State(initialValue: NativeToolSession(app)) }
     var body: some View {
-        List {
-            Text("What your agent is holding back over the trade.").foregroundStyle(.secondary)
+        AppList {
+            Text("What your agent remembers between chats.").foregroundStyle(.secondary)
             ToolFeedback(tools: tools)
             if !home.isEmpty {
                 NavigationLink("Agent memory") { RemoteTextEditor(tools: tools, path: home + "/memories/MEMORY.md", title: "Memory") }
-                NavigationLink("What he knows about you") { RemoteTextEditor(tools: tools, path: home + "/memories/USER.md", title: "About you") }
+                NavigationLink("What it knows about you") { RemoteTextEditor(tools: tools, path: home + "/memories/USER.md", title: "About you") }
             }
         }.modernList().navigationTitle("Memory").task {
             await tools.perform {
                 let profiles = try await tools.request("/api/profiles")["profiles"].array
-                guard let found = profiles.first(where: { $0["name"].string == tools.profile }), !found["path"].string.isEmpty else { throw RPCFailure("Hermes did not indicate the file for this profile.") }
+                guard let found = profiles.first(where: { $0["name"].string == tools.profile }), !found["path"].string.isEmpty else { throw RPCFailure("Hermes didn’t say where this agent’s file is.") }
                 home = found["path"].string
             }
         }
@@ -27,7 +27,7 @@ struct RemoteFilesView: View {
     let path: String
     @State private var entries: [JSONValue] = []
     var body: some View {
-        List {
+        AppList {
             ToolFeedback(tools: tools)
             ForEach(entries, id: \.["path"].string) { entry in
                 NavigationLink {
@@ -83,12 +83,12 @@ struct ProjectEditor: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 TextField("Project name", text: $name)
                 TextField("Description", text: $description, axis: .vertical)
                 if project == nil { TextField("Folder on the server", text: $path).textInputAutocapitalization(.never).autocorrectionDisabled() }
                 ToolFeedback(tools: tools)
-            }.modernList().navigationTitle(project == nil ? "New project" : "Edit Project")
+            }.modernList().navigationTitle(project == nil ? "New project" : "Edit project")
                 .toolbar {
                     AppToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     AppToolbarItem(placement: .confirmationAction) { Button("Save") { Task { await tools.perform {

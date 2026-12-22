@@ -11,9 +11,9 @@ enum Keychain {
             item[kSecValueData as String] = data
             item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             let result = SecItemAdd(item as CFDictionary, nil)
-            guard result == errSecSuccess else { throw RPCFailure("The iOS kit could not save the connection.", code: Int(result)) }
+            guard result == errSecSuccess else { throw RPCFailure("Your sign-in details couldn’t be saved in this iPhone’s Keychain.", code: Int(result)) }
         } else if status != errSecSuccess {
-            throw RPCFailure("The iOS Kit is not accessible.", code: Int(status))
+            throw RPCFailure("Your sign-in details couldn’t be saved in this iPhone’s Keychain.", code: Int(status))
         }
     }
 

@@ -50,6 +50,8 @@ final class VoiceConversation {
     @ObservationIgnored private var awaitingUser = false
     @ObservationIgnored private var bargeRequested = false
     @ObservationIgnored private var interruptedTurn = false
+    /// Words heard but not in the chat yet. They go to the message field if the call ends or the send fails.
+    @ObservationIgnored private var unsent = ""
     @ObservationIgnored private var liveSTT = false
     @ObservationIgnored private var volumeGuard = VoiceVolumeGuard()
     @ObservationIgnored private var warmup: Task<Void, Never>?
@@ -65,9 +67,9 @@ final class VoiceConversation {
 
     /// Connection|profile pairs whose GPT-Live failed during this app session.
     private static var liveUnavailable = Set<String>()
-    private static let waitingNotice = "Hermes is waiting for your answer in the chat. The voice conversation will resume."
-    private static let busyNotice = "Hermes ends the previous answer…"
-    private static let localVoiceNotice = "The voice of the server is unavailable (quota)."
+    private static let waitingNotice = "Answer in the chat, then the call continues."
+    private static let busyNotice = "Finishing the previous reply…"
+    private static let localVoiceNotice = "The server’s voice has reached its limit. Using this iPhone’s voice."
     /// Spoken once when the agent has been working in silence: after a tool starts, or after a slow start.
     private static let holdingLine = "Let me check. "
     private static let holdingToolDelay: TimeInterval = 0.5
@@ -93,15 +95,15 @@ final class VoiceConversation {
         LiveActivities.shared.updateCall(title: tools.app.agent?.title ?? "Hermes", phase: name, muted: inputMuted)
     }
     var title: String {
-        if inputMuted, [.listening, .transcribing, .thinking].contains(phase) { return "Microphone shut down." }
+        if inputMuted, [.listening, .transcribing, .thinking].contains(phase) { return "Muted" }
         return switch phase {
-        case .ready: "Preparing voice chat…"
-        case .listening: "I'm listening."
-        case .transcribing: "I heard you."
-        case .thinking: "Hermes is thinking."
-        case .speaking: "Hermes answers you."
-        case .waiting: "Hermes is waiting for your answer."
-        case .paused: "Do you want to go back?"
+        case .ready: "Connecting…"
+        case .listening: "Listening"
+        case .transcribing: "Got it"
+        case .thinking: "Thinking…"
+        case .speaking: "Speaking"
+        case .waiting: "Waiting for your answer"
+        case .paused: "Paused"
         }
     }
     func start(standardMode: Bool = false, useLive: Bool = false) {
@@ -117,6 +119,7 @@ final class VoiceConversation {
         operation = Task {
             defer {
                 if generation == attempt {
+                    keepUnsent()
                     stopLocalAudio(); operation = nil; phase = .paused
                     tools.app.voiceActive = false; releaseLeases()
                 }
@@ -138,13 +141,13 @@ final class VoiceConversation {
                         live?.close(); live = nil; liveTranscript = VoiceLiveTranscript(); tools.app.speechSink = nil
                         await VoiceAudioEngine.settleAudioWork()
                         try validate(attempt)
-                        notice = "GPT-Live unavailable: \(unavailable.message) Standard voice used for this call."
+                        notice = "GPT-Live isn’t available: \(unavailable.message) Using the standard voice."
                     }
                 }
                 try await runStandard(preferences, attempt: attempt)
             } catch is CancellationError {
                 if generation == attempt, !Task.isCancelled {
-                    error = "The connection has changed. The conversation remains available in the chat."
+                    error = "The connection changed. Everything said is in the chat."
                 }
             } catch {
                 if generation == attempt { self.error = error.localizedDescription }
@@ -208,18 +211,19 @@ final class VoiceConversation {
             }
             pending = [pending, words].filter { !$0.isEmpty }.joined(separator: " ")
             if !pending.isEmpty { heard = pending }
+            unsent = pending
             // Speech resumed before submission belongs to the same request.
             if capture != nil || !finished.isEmpty { continue }
             partial = ""
             guard !pending.isEmpty else { speechStream.stop(); continue }
-            if VoiceActivity.isStop(pending, phrases: preferences.stopPhrases) { return }
+            if VoiceActivity.isStop(pending, phrases: preferences.stopPhrases) { unsent = ""; return }
             // From here on, speech interrupts (barge-in) instead of extending the request.
             turnActive = true; bargeRequested = false
             barge = preferences.bargeIn ? VoiceBargeIn(preferences: preferences, noiseFloor: ambient.value) : nil
             let settled = try await settle(attempt)
             if bargeRequested { turnActive = false; continue }
             guard settled else {
-                pending = ""; turnActive = false; barge = nil; speechStream.stop()
+                keepUnsent(); pending = ""; turnActive = false; barge = nil; speechStream.stop()
                 continue
             }
             let text = pending; pending = ""
@@ -229,12 +233,17 @@ final class VoiceConversation {
             let interrupted = interruptedTurn; interruptedTurn = false
             let message: String
             VoiceMetrics.shared.mark(.submitSent)
-            do { message = try await tools.app.sendVoice("🎙️ " + text, voiceTurn: true, interrupted: interrupted); VoiceMetrics.shared.mark(.submitAck) }
-            catch is CancellationError { throw CancellationError() }
+            do { message = try await tools.app.sendVoice("🎙️ " + text, voiceTurn: true, interrupted: interrupted); VoiceMetrics.shared.mark(.submitAck); unsent = "" }
             catch {
+                // Once the message is in the chat, it carries its own state and its own Retry.
+                if tools.app.transcript.messages.contains(where: { $0.role == "user" && $0.delivery != .confirmed && $0.text.hasSuffix(text) }) { unsent = "" }
+                if error is CancellationError { throw error }
+                let kept = !unsent.isEmpty
+                keepUnsent()
                 try validate(attempt)
                 closeTurn(); speechStream.stop()
-                notice = error.localizedDescription
+                notice = error is RefusedMessage ? "Hermes didn’t take that message. It’s in the chat, ready to retry."
+                    : error.localizedDescription + (kept ? " Your words are in the message field." : "")
                 continue
             }
             sessionID = tools.app.selected?.storedID
@@ -317,7 +326,7 @@ final class VoiceConversation {
             if bargeRequested { return false }
             let now = ProcessInfo.processInfo.systemUptime
             if now >= deadline {
-                notice = "The previous reply is still running. Your new message was not sent."
+                notice = "The previous reply is still running. Your words are in the message field."
                 return false
             }
             if now - started > 1, notice == nil { notice = Self.busyNotice }
@@ -392,17 +401,17 @@ final class VoiceConversation {
                 answer = reply.display
                 break
             } else if idleSince == nil { idleSince = now }
-            guard now < deadline else { throw VoiceTurnIssue("Hermes is still working. Find her answer in the chat.") }
+            guard now < deadline else { throw VoiceTurnIssue("Hermes is still working. The reply will be in the chat.") }
             try await Task.sleep(for: .milliseconds(100))
         }
         awaitingUser = false
         if notice == Self.waitingNotice { notice = nil }
         if replyStatus == "error" {
-            throw VoiceTurnIssue(tools.app.transcript.failure ?? "Hermes couldn't finish this answer. She stays in the chat.")
+            throw VoiceTurnIssue(tools.app.transcript.failure ?? "Hermes couldn’t finish this reply. What it wrote is in the chat.")
         }
         let text = reply.display
         answer = text
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw VoiceTurnIssue("Hermes did not return a reply to read.") }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw VoiceTurnIssue("Hermes sent no reply to read.") }
         // Skip the Edge network round trip for default speech. A selected server voice
         // retains its existing streaming path. If local rendering fails, use the server.
         if deviceSpeech, let rendered = await localSpeech.render(text) {
@@ -416,7 +425,7 @@ final class VoiceConversation {
             try await Task.sleep(for: .milliseconds(50)); try validate(attempt)
             if speechStream.hasAudio { phase = .speaking }
             if let failure = audio.failure { throw RPCFailure(failure) }
-            guard ProcessInfo.processInfo.systemUptime < deadline else { throw VoiceTurnIssue("Voice reading takes too long. The answer remains in the chat.") }
+            guard ProcessInfo.processInfo.systemUptime < deadline else { throw VoiceTurnIssue("Reading aloud took too long. The reply is in the chat.") }
         }
         if !speechStream.needsFallback && speechStream.hasAudio {
             if let failure = speechStream.failure { throw VoiceTurnIssue(failure) }
@@ -456,7 +465,7 @@ final class VoiceConversation {
     private func speakLocally(_ text: String, attempt: UUID) async throws {
         notice = Self.localVoiceNotice
         guard let rendered = await localSpeech.render(text) else {
-            throw VoiceTurnIssue("The voice of the server is unavailable. The answer remains in the chat.")
+            throw VoiceTurnIssue("The server’s voice isn’t available. The reply is in the chat.")
         }
         try validate(attempt)
         try await playLocal(rendered, attempt: attempt)
@@ -546,7 +555,7 @@ final class VoiceConversation {
             VoiceDiag.log("levels stream ended; generationOK=\(self?.generation == attempt) failure=\(self?.audio.failure ?? "none")")
             // The meter stream only ends when the engine is gone: never leave the call silently stuck.
             guard let self, self.generation == attempt, !Task.isCancelled else { return }
-            self.systemInterrupted(self.audio.failure ?? "The microphone stopped unexpectedly. Reactivate it to resume.")
+            self.systemInterrupted(self.audio.failure ?? "The microphone stopped. Turn it back on to resume.")
         }
     }
 
@@ -562,7 +571,7 @@ final class VoiceConversation {
             diagFrames = 0; diagMax = 0; diagSince = frame.time
         }
         if tools.app.state != .connected {
-            systemInterrupted("The connection to Hermes has been interrupted. The answer remains in the chat.")
+            systemInterrupted("Hermes disconnected. The reply will be in the chat.")
             return
         }
         let playing = audio.playing
@@ -681,11 +690,11 @@ final class VoiceConversation {
         let status: JSONValue
         do { status = try await tools.request("/api/audio/voice-live/status") }
         catch let failure as RPCFailure where [404, 405].contains(failure.code) {
-            throw VoiceLiveUnavailable("This Hermes server needs to be updated to offer GPT-Live. You can use the standard voice.")
+            throw VoiceLiveUnavailable("Update Hermes on this server to use GPT-Live. The standard voice still works.")
         }
         try validate(attempt)
         guard status["ok"].bool, status["available"].bool else {
-            throw VoiceLiveUnavailable("Add the OpenAI key to the Hermes server, accessible from the profile \(tools.profile). Then try GPT-Live again.")
+            throw VoiceLiveUnavailable("This agent has no OpenAI key. Add one in Keys and credentials, then try GPT-Live again.")
         }
         if configureStone {
             do {
@@ -754,7 +763,7 @@ final class VoiceConversation {
             for id in liveTranscript.takeDropped() {
                 try transport.send(VoiceLiveProtocol.append("commentary", delegation: id,
                     content: "Hermes did not receive a transcript of this request. Ask the user to repeat it."))
-                notice = "A voice request has not been transcribed. Repeat it if necessary."
+                notice = "Hermes didn’t catch that. Say it again."
             }
             if let next = try liveTranscript.nextRequest(now: ProcessInfo.processInfo.systemUptime) {
                 if VoiceActivity.isStop(next.prompt, phrases: preferences.stopPhrases) { return }
@@ -762,7 +771,7 @@ final class VoiceConversation {
                 // must not cancel backend actions or discard their final result.
                 phase = .thinking
                 transport.mark("hermes_submit")
-                try transport.send(VoiceLiveProtocol.append("thinking", delegation: next.id, content: "Hermes examines the application. Work is not yet complete."))
+                try transport.send(VoiceLiveProtocol.append("thinking", delegation: next.id, content: "Hermes is working on the request. It isn’t finished yet."))
                 guard try await waitForHermes(attempt, transport: transport) else {
                     try transport.send(VoiceLiveProtocol.append("commentary", delegation: next.id,
                         content: "Hermes is still busy with another task. this request has not been transmitted."))
@@ -775,7 +784,7 @@ final class VoiceConversation {
                 catch {
                     try validate(attempt)
                     replyOpen = false; notice = error.localizedDescription; phase = .listening
-                    try transport.send(VoiceLiveProtocol.append("commentary", delegation: next.id, content: "The application could not be forwarded to Hermes."))
+                    try transport.send(VoiceLiveProtocol.append("commentary", delegation: next.id, content: "The request couldn’t be passed on to Hermes."))
                     continue
                 }
                 transport.mark("hermes_admitted")
@@ -846,7 +855,7 @@ final class VoiceConversation {
                     if !announced {
                         announced = true
                         try live.send(VoiceLiveProtocol.append("commentary", delegation: delegation,
-                            content: "Hermes waits for the user to respond to his request in the app chat before continuing."))
+                            content: "Hermes is waiting for the user to answer a request in the app’s chat."))
                     }
                 }
                 try await Task.sleep(for: .milliseconds(200)); continue
@@ -871,15 +880,15 @@ final class VoiceConversation {
                 try live.send(VoiceLiveProtocol.append("thinking", delegation: delegation, content: String(activity.prefix(200))))
             }
             guard now < deadline else {
-                notice = "Hermes is still working. Find her answer in the chat."
+                notice = "Hermes is still working. The reply will be in the chat."
                 phase = .listening; return
             }
             try await Task.sleep(for: .milliseconds(150))
         }
         guard let live else { throw CancellationError() }
         if replyStatus == "error" {
-            notice = tools.app.transcript.failure ?? "Hermes was unable to complete this request."
-            try live.send(VoiceLiveProtocol.append("commentary", delegation: delegation, content: "Hermes was unable to complete this request."))
+            notice = tools.app.transcript.failure ?? "Hermes couldn’t finish this request."
+            try live.send(VoiceLiveProtocol.append("commentary", delegation: delegation, content: "Hermes couldn’t finish this request."))
         }
         live.mark("hermes_complete")
         try await live.drain()
@@ -891,7 +900,7 @@ final class VoiceConversation {
                 try validate(attempt); try live.check()
                 guard ProcessInfo.processInfo.systemUptime < speechDeadline else {
                     live.mark("speech_missing")
-                    notice = "Hermes responded, but GPT-Live did not read aloud. The answer remains available in the chat."
+                    notice = "GPT-Live didn’t read the reply aloud. It’s in the chat."
                     break
                 }
                 try await Task.sleep(for: .milliseconds(100))
@@ -910,7 +919,7 @@ final class VoiceConversation {
         try Task.checkCancellation()
         guard attempt == generation, tools.connectionID == tools.app.activeConnection?.id,
               tools.profile == tools.app.profile, sessionID == tools.app.selected?.storedID else { throw CancellationError() }
-        guard tools.app.state == .connected else { throw RPCFailure("The connection to Hermes has been interrupted. Find the answer in the chat, then pick up the voice.") }
+        guard tools.app.state == .connected else { throw RPCFailure("Hermes disconnected. The reply will be in the chat.") }
     }
     private func acquireLeases(_ attempt: UUID) async {
         for path in ["/api/audio/tts-lease", "/api/audio/stt-lease"] {
@@ -942,7 +951,16 @@ final class VoiceConversation {
         bargeRequested = false; interruptedTurn = false
         speechStream.stop(); audio.cleanup(); level = 0; partial = ""
     }
+    /// Puts words that never reached the chat into its message field, after anything already typed there.
+    private func keepUnsent() {
+        let words = unsent; unsent = ""
+        guard !words.isEmpty, tools.connectionID == tools.app.activeConnection?.id, tools.profile == tools.app.profile,
+              sessionID == tools.app.selected?.storedID else { return }
+        tools.app.draft += (tools.app.draft.isEmpty ? "" : "\n") + words
+        tools.app.draftChanged()
+    }
     func pause() {
+        keepUnsent()
         generation = UUID(); operation?.cancel(); operation = nil
         stopLocalAudio(); phase = .paused; tools.app.voiceActive = false; releaseLeases()
     }

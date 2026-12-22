@@ -6,6 +6,14 @@ final class HermesSocket {
     private(set) var requests = ServerRequests()
     var onEvent: ((JSONValue) -> Void)?
     var onDisconnect: ((Error) -> Void)?
+    /// True once Hermes has left something unanswered for five seconds, false with the next frame.
+    /// Only the interface reacts: the connection itself keeps its full tolerance.
+    var onQuiet: ((Bool) -> Void)?
+    /// Checks more often while a reply is expected.
+    var isBusy: (() -> Bool)?
+    private var quiet = false
+    private var lastFrame = ContinuousClock.now
+    private var quietCheck: Task<Void, Never>?
     private var socket: URLSessionWebSocketTask?
     private var reader: Task<Void, Never>?
     private var heartbeat: Task<Void, Never>?
@@ -15,12 +23,14 @@ final class HermesSocket {
     private var deadlines: [String: Task<Void, Never>] = [:]
     private(set) var epoch: String?
     private(set) var sessionAuthority = false
+    /// Chats with an image uploaded on this connection. Hermes would add it to the next message that doesn't list its own images.
+    var imagesUploaded: Set<String> = []
     /// Server→client request methods this backend may send (from `client.capabilities`).
     private(set) var serverRequestMethods: Set<String> = []
 
     func open(http: HermesHTTP) async throws {
         close()
-        sessionAuthority = false
+        sessionAuthority = false; imagesUploaded = []
         requests = ServerRequests()
         let request = try await http.socketRequest()
         let ws = http.socketSession.webSocketTask(with: request)
@@ -54,10 +64,15 @@ final class HermesSocket {
             _ = try await call("ping", timeout: 30)
         }
         heartbeat = Task { [weak self] in
+            var idle = 0
             while !Task.isCancelled {
                 do {
-                    try await Task.sleep(for: .seconds(15))
+                    try await Task.sleep(for: .seconds(5))
                     guard let self else { return }
+                    idle += 5
+                    let silent = ContinuousClock.now - self.lastFrame >= .seconds(5)
+                    guard idle >= 15 || (silent && self.isBusy?() == true) else { continue }
+                    idle = 0
                     // Real gateways can stall for 20–25 seconds under load; a short
                     // heartbeat deadline must not abort healthy in-flight history requests.
                     _ = try await self.call("ping", timeout: 45)
@@ -77,6 +92,8 @@ final class HermesSocket {
 
     private func deliver(_ frames: [JSONValue], from ws: URLSessionWebSocketTask) -> Bool {
         guard socket === ws else { return false }
+        lastFrame = .now
+        if quiet { quiet = false; onQuiet?(false) }
         for frame in frames where socket === ws { receive(frame) }
         return socket === ws
     }
@@ -88,8 +105,13 @@ final class HermesSocket {
     }
 
     func call(_ method: String, _ params: JSONValue = [:], sessionProfile: String? = nil, timeout: Double = 40) async throws -> JSONValue {
-        guard socket != nil else { throw RPCFailure("Connection to Hermes in progress…", code: -1) }
+        guard socket != nil else { throw RPCFailure("Connecting to Hermes…", code: -1) }
         let id = UUID().uuidString
+        var params = params
+        if method == "prompt.submit", imagesUploaded.contains(params["session_id"].string), case .object(var body) = params, body["attachments"] == nil {
+            body["attachments"] = .null
+            params = .object(body)
+        }
         let payload = SessionWire.parameters(method, params, authority: sessionAuthority, requestID: id, sessionProfile: sessionProfile)
         let frame: JSONValue = ["jsonrpc": "2.0", "id": .string(id), "method": .string(method), "params": payload]
         return try await withTaskCancellationHandler {
@@ -97,13 +119,27 @@ final class HermesSocket {
                 pending[id] = continuation
                 deadlines[id] = Task { [weak self] in
                     do { try await Task.sleep(for: .seconds(timeout)) } catch { return }
-                    self?.resolve(id, result: .failure(RPCFailure("Hermes takes too long to answer.", code: -2)))
+                    self?.resolve(id, result: .failure(RPCFailure("Hermes is taking too long to answer.", code: -2)))
                 }
+                watchForSilence()
                 let sent = enqueue(frame)
                 Task { [weak self] in if let error = await sent.value { self?.resolve(id, result: .failure(error)) } }
             }
         } onCancel: {
             Task { @MainActor [weak self] in self?.resolve(id, result: .failure(CancellationError())) }
+        }
+    }
+
+    private func watchForSilence() {
+        guard quietCheck == nil, !quiet else { return }
+        quietCheck = Task { [weak self] in
+            while let self, !Task.isCancelled, !self.pending.isEmpty {
+                let asked = ContinuousClock.now
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                guard !Task.isCancelled else { return }
+                if !self.pending.isEmpty, self.lastFrame < asked { self.quiet = true; self.onQuiet?(true); break }
+            }
+            if !Task.isCancelled { self?.quietCheck = nil }
         }
     }
 
@@ -125,7 +161,7 @@ final class HermesSocket {
             if requests.insert(frame) { onRequestsChanged?() }
             else if !ServerRequests.supported.contains(frame["method"].string) {
                 // An unsupported question fails fast instead of stalling the agent for its deadline.
-                enqueue(["jsonrpc": "2.0", "id": frame["id"], "error": ["code": -32601, "message": "This customer does not support this interactive request."]])
+                enqueue(["jsonrpc": "2.0", "id": frame["id"], "error": ["code": -32601, "message": "This app does not support this interactive request."]])
             }
         } else if !id.isEmpty {
             if !frame["error"].isNull {
@@ -143,7 +179,7 @@ final class HermesSocket {
                 epoch = event["payload"]["replay_epoch"].string
                 sessionAuthority = event["payload"]["session_authority"].bool
             case "request.cancel": requests.retire(event["payload"]["id"].string); onRequestsChanged?()
-            case "message.complete": requests.retire(session: event["session_id"].string); onRequestsChanged?()
+            case "message.complete" where !Transcript.isQueueReceipt(event): requests.retire(session: event["session_id"].string); onRequestsChanged?()
             default: break
             }
             onEvent?(event)
@@ -188,6 +224,7 @@ final class HermesSocket {
     func close() {
         reader?.cancel(); reader = nil
         heartbeat?.cancel(); heartbeat = nil
+        quietCheck?.cancel(); quietCheck = nil; quiet = false
         sendTail = nil
         socket?.cancel(with: .goingAway, reason: nil); socket = nil
         for id in Array(pending.keys) { resolve(id, result: .failure(RPCFailure("The connection was interrupted.", code: -1))) }

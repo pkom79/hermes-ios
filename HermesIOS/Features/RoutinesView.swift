@@ -5,12 +5,12 @@ struct RoutinesView: View {
     @State private var creating = false
     @State private var loaded = false
     var body: some View {
-        List { Group {
-            AppIntro("The routines of \(model.agent?.title ?? "Hermes") continue on your server, even when Hermes PK is closed.")
+        AppList { Group {
+            AppIntro("\(model.agent?.title ?? "Hermes") runs these on your server, even when Hermes PK is closed.")
             if model.routines.isEmpty && !loaded && !model.demo {
                 SkeletonRows(count: 3)
             } else if model.routines.isEmpty {
-                ContentUnavailableView("A rhythm to invent", systemImage: "sun.max", description: Text("A morning briefing, a night watch, a check-up, trust your agent a habit."))
+                ContentUnavailableView("No routines yet", systemImage: "sun.max", description: Text("Try a morning briefing or a weekly check."))
             }
             ForEach(model.routines) { routine in
                 NavigationLink { RoutineDetailView(app: model, routine: routine) } label: {
@@ -36,7 +36,7 @@ struct RoutinesView: View {
                 }
             }
             if model.routines.contains(where: { !$0.paused && $0.nextRunAt != nil }) {
-                Text("The next executions are displayed at the time of this iPhone.")
+                Text("Next runs are shown in this iPhone’s time zone.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -62,14 +62,14 @@ struct RoutineEditor: View {
     @State private var error: String?
     var body: some View {
         NavigationStack {
-            Form {
-                Section("A little habit") {
+            AppForm {
+                Section("What should run") {
                     TextField("Routine name", text: $name).accessibilityIdentifier("routine.name")
-                    TextField("What does your agent have to do?", text: $prompt, axis: .vertical).lineLimit(4...8).accessibilityIdentifier("routine.prompt")
+                    TextField("What should your agent do?", text: $prompt, axis: .vertical).lineLimit(4...8).accessibilityIdentifier("routine.prompt")
                 }
                 RoutineScheduleFields(schedule: $schedule)
                 Section {
-                    Label("The result is in this agent's Bot Chat.", systemImage: "bubble.left.and.bubble.right")
+                    Label("The result appears in this agent’s main chat.", systemImage: "bubble.left.and.bubble.right")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 if let error { Text(error).foregroundStyle(AppTheme.accent) }
@@ -126,7 +126,7 @@ struct RoutineScheduleFields: View {
                     }), options: [1, 2, 3, 4, 5, 6, 0].map { (value: $0, label: RoutineSchedule.weekdays[$0].capitalized) })
                 }
                 if parsed.rhythm == .hourly {
-                    AppPicker(title: "At the minute.", selection: Binding(get: { parsed.minute }, set: { value in
+                    AppPicker(title: "At minute", selection: Binding(get: { parsed.minute }, set: { value in
                         var updated = parsed; updated.minute = value; schedule = updated.expression
                     }), options: (0..<60).map { (value: $0, label: String(format: "%02d", $0)) })
                 } else {
@@ -148,16 +148,16 @@ struct RoutineScheduleFields: View {
             // overwrite the identifiers of the revealed fields (routine.rawSchedule).
             DisclosureGroup(isExpanded: $advanced) {
                 // One line: a schedule is a single expression, and Return must not insert a newline.
-                TextField("Hermes history", text: Binding(get: { schedule }, set: { value in
+                TextField("Schedule", text: Binding(get: { schedule }, set: { value in
                     schedule = value; customMode = true
                 }))
                     .font(.system(.body, design: .monospaced)).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .accessibilityIdentifier("routine.rawSchedule")
-                Text("Cron expression, interval (every 4h), single time (in 30m) or ISO date. Hermes validates the recording schedule.")
+                Text("A cron expression, an interval (every 4h), once (in 30m) or an ISO date. Hermes checks it when you save.")
                     .font(.caption).foregroundStyle(.secondary)
             } label: { Text("Advanced").accessibilityIdentifier("routine.advanced") }
         } header: { Text("When") }
-        footer: { Text("The schedules follow the zone configured in Hermes for this profile, not that of the iPhone.") }
+        footer: { Text("Times follow the time zone set in Hermes for this agent, not your iPhone’s.") }
         .onAppear { if !schedule.isEmpty, parsed == nil { advanced = true } }
         .onChange(of: schedule) { _, _ in if !schedule.isEmpty, parsed == nil { advanced = true } }
     }

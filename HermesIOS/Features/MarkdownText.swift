@@ -34,7 +34,7 @@ private struct MarkdownBlockView: View, Equatable {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 if let checked {
                     Image(systemName: checked ? "checkmark.circle.fill" : "circle").foregroundStyle(AppTheme.accent)
-                        .accessibilityLabel(checked ? "Completed" : "To be undertaken")
+                        .accessibilityLabel(checked ? "Completed" : "To do")
                 } else { Text(marker).foregroundStyle(.secondary).monospacedDigit() }
                 inline(text).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading)
             }.padding(.leading, CGFloat(depth) * 14)

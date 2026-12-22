@@ -2,9 +2,9 @@ import Foundation
 
 extension AppModel {
     func useWorkspace(_ path: String) async throws {
-        guard let chat = selected, !transcript.running else { throw RPCFailure("Open a conversation at rest to choose his file.") }
+        guard let chat = selected, !transcript.running else { throw RPCFailure("Open a chat that isn’t running to choose its folder.") }
         _ = try await toolRequest("session.cwd.set", body: ["session_id": .string(chat.runtimeID), "cwd": .string(path)], connectionID: activeConnection?.id, profile: profile, rpc: true)
-        toast = "Updated conversation file."
+        toast = "This chat now uses that folder."
     }
 
     func historyPage(query: String, offset: Int = 0, archived: Bool = false) async throws -> JSONValue {

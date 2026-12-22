@@ -19,7 +19,25 @@ Choose an installed simulator. The regular suite runs offline previews, captures
 
 If your simulator runtime belongs to a second Xcode installation, select it for the command with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` rather than changing the machine-wide selection.
 
-## Real Hermes integration
+## The app against a real gateway
+
+`scripts/gateway_fixture/` runs the installed Hermes 1.x gateway with throwaway agents, a scripted model and a proxy that breaks the network on demand. A sandbox keeps it away from `~/.hermes`, the Keychain and every other computer.
+
+```sh
+export HERMES_FIXTURE_DIR=/path/to/an/empty/folder
+scripts/gateway_fixture/fixture.sh start
+TEST_RUNNER_HERMES_IOS_FIXTURE=1 xcodebuild -scheme HermesIOS \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' CODE_SIGN_IDENTITY=- \
+  -only-testing:HermesIOSUITests/GatewayTests test
+scripts/gateway_fixture/fixture.sh stop
+```
+
+`GatewayTests` covers a lost confirmation, a message that never left, one written offline, the queue across Stop, a gateway crash in the middle of a reply, side chats across a relaunch, approvals and the reason Hermes is unreachable. Sign the build (`CODE_SIGN_IDENTITY=-` is enough): without a signature the simulator refuses the Keychain and signing in fails. `check_push.py` in the same folder checks the notification plugin.
+
+## Real Hermes integration (0.21.7)
+
+These older tests need the Hermes 0.21.7 checkout below and are skipped without it.
+
 
 These tests execute the **official, unmodified Hermes backend** with a new isolated Hermes home. Model, STT and TTS provider endpoints are deterministic local fixtures; the Hermes backend itself is unmodified. No real provider keys, personal profiles or production server are required.
 
@@ -91,7 +109,7 @@ The app explicitly requests `close_on_disconnect: false` using native session cr
 
 ## Apple notification routing
 
-See [NOTIFICATIONS.md](NOTIFICATIONS.md) for the server outbox unit tests and the real Hermes cron contract. `testNativeNotificationOpensCorrectConversationAfterColdLaunch` uses a fresh dedicated QA simulator, the fixture on port 19133, and `scripts/inject_notification_fixture.py --output <test-output-directory>` running alongside XCTest. The output directory must contain the successful cron contract's `cron-notification.apns` and the current test log named `ui.log`. The injector waits for the test checkpoint, reads only the simulator's fixture connection ID, and injects the actual cron target through `simctl push`. The test terminates the app, taps the iOS notification banner, and verifies the correct profile and native answer after cold launch.
+See [NOTIFICATIONS.md](NOTIFICATIONS.md) for the server outbox unit tests and the real Hermes cron contract. `testNativeNotificationOpensCorrectConversationAfterColdLaunch` uses a fresh dedicated QA simulator, the fixture on port 19133, and `scripts/inject_notification_fixture.py --output <test-output-directory>` running alongside XCTest. The output directory must contain the `cron-notification.apns` that `scripts/gateway_fixture/check_push.py` writes and the current test log named `ui.log`. The injector waits for the test checkpoint, reads only the simulator's fixture connection ID, and injects the actual cron target through `simctl push`. The test terminates the app, taps the iOS notification banner, and verifies the correct profile and native answer after cold launch.
 
 A DEBUG-only `--notification-fixture-permission` flag requests notification permission only for a loopback fixture. It does not bypass notification decoding/routing or enable a server registration. Simulator injection validates the iOS delegate and navigation; it does not validate APNs signing or physical delivery.
 

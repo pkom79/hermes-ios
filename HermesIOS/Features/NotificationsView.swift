@@ -4,11 +4,11 @@ struct NotificationsView: View {
     let connections: [SavedConnection]
     @State private var push = PushNotifications.shared
     var body: some View {
-        List {
+        AppList {
             Section {
-                Label("Find the right thread", systemImage: "bell.badge")
+                Label("Alerts", systemImage: "bell.badge")
                     .font(.headline).padding(.vertical, 6)
-                Text("Get answers and messages from your routines, even when the app is closed. Tap a notification to open your conversation.")
+                Text("Get a notification when an agent needs you, finishes a reply or runs a routine. Tap it to open the chat.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             Section {
@@ -20,14 +20,27 @@ struct NotificationsView: View {
                         if let status = push.statuses[connection.id] {
                             Text(status).font(.caption).foregroundStyle(.secondary)
                         }
+                        if push.enabled.contains(connection.id) {
+                            Button("Send a test alert") { Task { await push.sendTest(to: connection) } }
+                                .font(.subheadline).buttonStyle(.borderless).disabled(push.busy.contains(connection.id))
+                                .accessibilityIdentifier("test-alert")
+                        }
                     }.padding(.vertical, 4)
                 }
             } header: { Text("Your servers") } footer: {
-                Text("The preview is encrypted from end to end: Apple only sees a generic review, and only this iPhone deciphers it. It requires an HTTPS or Tailscale address. otherwise the review remains generic. Their sending requires the Hermes PK Push extension on each server.")
+                Text("Each server needs the Hermes PK Push extension.")
             }
             Section {
-                Button("Retry connection") { Task { await push.configure(connections) } }
-                Button("iPhone Notification Settings") {
+                Toggle("Show previews", isOn: Binding(get: { push.previews }, set: { value in Task { await push.setPreferences(previews: value) } }))
+                    .accessibilityIdentifier("alert-previews")
+                Toggle("Routine results", isOn: Binding(get: { push.routines }, set: { value in Task { await push.setPreferences(routines: value) } }))
+                    .accessibilityIdentifier("alert-routines")
+            } header: { Text("What alerts show") } footer: {
+                Text("A preview adds the chat’s name and the first words of a reply. Approvals always show the command. Everything is encrypted, so only this iPhone can read it.")
+            }
+            Section {
+                Button("Check again") { Task { await push.configure(connections) } }
+                Button("iPhone notification settings") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
             }

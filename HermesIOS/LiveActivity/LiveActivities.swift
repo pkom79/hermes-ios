@@ -21,9 +21,12 @@ final class LiveActivities {
     private var replyTokens: Task<Void, Never>?
     private var callBeat: Task<Void, Never>?
     private var callState: HermesActivityAttributes.ContentState?
-    /// A call card goes stale (« Appel interrompu ») this long after the app last confirmed it: if the app is force-quit
+    /// A call card goes stale ("Call interrupted") this long after the app last confirmed it: if the app is force-quit
     /// nothing else can tell the system the call is over.
     private static let callStale: TimeInterval = 110
+    /// Without push updates a reply card can't learn that the work ended once iOS suspends the app. After this long
+    /// without news it stops counting and says when it last knew. The server's updates carry their own, longer date.
+    private static let replyStale: TimeInterval = 60
 
     private var enabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
@@ -77,11 +80,11 @@ final class LiveActivities {
 
     // MARK: Reply in progress
 
-    func startReply(title: String, profile: String) {
+    func startReply(title: String, profile: String, waiting: Bool) {
         guard reply == nil, call == nil, enabled else { return }
         replyStart = Date()
-        let state = HermesActivityAttributes.ContentState(phase: "working", title: title, detail: "Thinking…", muted: false, startedAt: replyStart.timeIntervalSince1970)
-        guard let activity = try? Activity<HermesActivityAttributes>.request(attributes: .init(kind: "reply", profile: profile), content: .init(state: state, staleDate: nil), pushType: .token) else { return }
+        let state = replyState(title: title, waiting: waiting)
+        guard let activity = try? Activity<HermesActivityAttributes>.request(attributes: .init(kind: "reply", profile: profile), content: .init(state: state, staleDate: .now.addingTimeInterval(Self.replyStale)), pushType: .token) else { return }
         reply = activity
         let started = replyStart.timeIntervalSince1970, identifier = activity.id, register = register
         let box = ActivityBox(activity: activity)
@@ -90,11 +93,17 @@ final class LiveActivities {
         }
     }
 
-    func updateReply(detail: String) {
+    private func replyState(title: String, waiting: Bool) -> HermesActivityAttributes.ContentState {
+        .init(phase: waiting ? "waiting" : "working", title: title, detail: waiting ? "Needs you" : "Working", muted: false,
+              startedAt: replyStart.timeIntervalSince1970, updatedAt: Date().timeIntervalSince1970)
+    }
+
+    /// The agent asks something, or carries on after an answer.
+    func updateReply(waiting: Bool) {
         guard let reply else { return }
-        let state = HermesActivityAttributes.ContentState(phase: "working", title: reply.content.state.title, detail: detail, muted: false, startedAt: replyStart.timeIntervalSince1970)
+        let state = replyState(title: reply.content.state.title, waiting: waiting)
         let box = ActivityBox(activity: reply)
-        Task.detached { await box.activity.update(.init(state: state, staleDate: nil)) }
+        Task.detached { await box.activity.update(.init(state: state, staleDate: .now.addingTimeInterval(Self.replyStale))) }
     }
 
     /// A call starts: any reply activity goes away at once.
@@ -107,13 +116,13 @@ final class LiveActivities {
         Task.detached { await box.activity.end(nil, dismissalPolicy: .immediate); await unregister?(identifier) }
     }
 
-    /// The turn finished. In the foreground the activity just disappears; otherwise it stays as « Réponse prête.
+    /// The turn finished. In the foreground the activity just disappears; otherwise it stays as "Reply ready".
     func finishReply(foreground: Bool) {
         guard let activity = reply else { return }
         reply = nil
         replyTokens?.cancel(); replyTokens = nil
         let identifier = activity.id, unregister = unregister
-        let state = HermesActivityAttributes.ContentState(phase: "done", title: activity.content.state.title, detail: "Reply ready", muted: false, startedAt: replyStart.timeIntervalSince1970)
+        let state = HermesActivityAttributes.ContentState(phase: "done", title: activity.content.state.title, detail: "Reply ready", muted: false, startedAt: replyStart.timeIntervalSince1970, updatedAt: Date().timeIntervalSince1970)
         let box = ActivityBox(activity: activity)
         Task.detached {
             await box.activity.end(.init(state: state, staleDate: nil), dismissalPolicy: foreground ? .immediate : .after(.now + 15 * 60))

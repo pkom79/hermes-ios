@@ -125,7 +125,7 @@ struct SpeakStreamReader {
 
     mutating func text(_ frame: String) throws -> Action? {
         guard !done else { return nil }
-        guard let event = try? JSONValue.decode(Data(frame.utf8)) else { throw RPCFailure("Invalid Hermes voice flow.") }
+        guard let event = try? JSONValue.decode(Data(frame.utf8)) else { throw RPCFailure("Hermes sent audio this app can’t read.") }
         if event["type"].string == "error" || !event["error"].string.isEmpty {
             let message = [event["message"].string, event["error"].string].first { !$0.isEmpty }
             throw RPCFailure(message ?? "Hermes couldn't finish the voice playback.")
@@ -133,9 +133,9 @@ struct SpeakStreamReader {
         switch event["type"].string {
         case "start":
             let rate = event["sample_rate"].double
-            guard (8000...96000).contains(rate), event["channels"].int == 1 else { throw RPCFailure("Unsupported Hermes audio format.") }
+            guard (8000...96000).contains(rate), event["channels"].int == 1 else { throw RPCFailure("Hermes sent an unsupported audio format.") }
             if let sampleRate {
-                guard sampleRate == rate else { throw RPCFailure("Unsupported Hermes audio format.") }
+                guard sampleRate == rate else { throw RPCFailure("Hermes sent an unsupported audio format.") }
                 return nil
             }
             sampleRate = rate
@@ -148,7 +148,7 @@ struct SpeakStreamReader {
 
     /// PCM is only valid between `start` and `end`.
     func binary() throws -> Double {
-        guard !done, let sampleRate else { throw RPCFailure("Invalid Hermes voice flow.") }
+        guard !done, let sampleRate else { throw RPCFailure("Hermes sent audio this app can’t read.") }
         return sampleRate
     }
 }

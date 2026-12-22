@@ -60,7 +60,7 @@ public struct RoutineSchedule: Equatable, Sendable {
         case .daily: return "Every day at \(time)"
         case .weekdays: return "Monday to Friday at \(time)"
         case .weekly: return "Every \(Self.weekdays[weekday]) at \(time)"
-        case .hourly: return minute == 0 ? "Every hour" : "Every hour at minute \(minute)"
+        case .hourly: return minute == 0 ? "Every hour" : "Every hour, \(minute) min past"
         }
     }
 

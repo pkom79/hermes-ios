@@ -22,7 +22,7 @@ final class NativeToolSession {
 
     func request(_ path: String, method: String = "GET", body: JSONValue? = nil,
                  query: [URLQueryItem] = [], rpc: Bool = false) async throws -> JSONValue {
-        guard !app.demo else { throw RPCFailure("Connect your Hermes to perform this action.") }
+        guard !app.demo else { throw RPCFailure("Connect to Hermes to do this.") }
         return try await app.toolRequest(path, method: method, body: body, query: query,
             connectionID: connectionID, profile: profile, rpc: rpc, pinned: pinned)
     }
@@ -49,7 +49,7 @@ final class NativeToolSession {
         catch {
             guard loadID == attempt else { return }
             if let failure = error as? RPCFailure, [404, 405, -32601].contains(failure.code) {
-                self.error = "This tool is not available on this Hermes server. Check its version and, for Kanban, activation of the plugin."
+                self.error = "This Hermes server doesn’t offer this. Update Hermes. For Kanban, also turn on its extension."
             } else { self.error = error.localizedDescription }
         }
     }
@@ -66,15 +66,15 @@ final class NativeToolSession {
     private static func preview(_ path: String) -> JSONValue {
         switch path {
         case "/api/skills": [
-            ["name": "web-research", "description": "Explore, cross-reference and cite reliable sources.", "enabled": true, "provenance": "bundled"],
-            ["name": "daily-briefing", "description": "A clear point about what matters today.", "enabled": true, "provenance": "agent"],
-            ["name": "writing", "description": "Find the right tone and refine your texts.", "enabled": false, "provenance": "bundled"]]
+            ["name": "web-research", "description": "Find, compare and cite reliable sources.", "enabled": true, "provenance": "bundled"],
+            ["name": "daily-briefing", "description": "A short briefing on what matters today.", "enabled": true, "provenance": "agent"],
+            ["name": "writing", "description": "Find the right tone and polish your writing.", "enabled": false, "provenance": "bundled"]]
         case "/api/model/options": ["model": "Hermes", "provider": "nous", "providers": [["slug": "nous", "name": "Nous Research", "models": ["Hermes"], "is_current": true]]]
-        case "projects.list": ["projects": [["id": "demo-project", "name": "My workspace", "description": "Your agent's projects and files.", "primary_path": "~/Projects", "folders": [["path": "~/Projects", "label": "Projects"]]]]]
+        case "projects.list": ["projects": [["id": "demo-project", "name": "My workspace", "description": "Your agent’s projects and files.", "primary_path": "~/Projects", "folders": [["path": "~/Projects", "label": "Projects"]]]]]
         case "/api/plugins/kanban/boards": ["current": "default", "boards": [["slug": "default", "name": "My projects", "total": 3]]]
         case "/api/plugins/kanban/board": ["columns": [
-            ["name": "todo", "tasks": [["id": "demo-1", "title": "Preparing the next idea", "body": "Put down the first tracks and choose a direction.", "status": "todo"]]],
-            ["name": "running", "tasks": [["id": "demo-2", "title": "Exploring Opportunities", "assignee": "Atlas", "status": "running"]]],
+            ["name": "todo", "tasks": [["id": "demo-1", "title": "Plan the next idea", "body": "Write a first outline and choose a direction.", "status": "todo"]]],
+            ["name": "running", "tasks": [["id": "demo-2", "title": "Explore options", "assignee": "Atlas", "status": "running"]]],
             ["name": "done", "tasks": [["id": "demo-3", "title": "Plan my day", "status": "done"]]]]]
         default: [:]
         }

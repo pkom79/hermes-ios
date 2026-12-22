@@ -5,6 +5,8 @@ struct SavedConnection: Codable, Identifiable, Equatable, Sendable {
     var name: String
     var endpoint: Endpoint
     var mode: String = "basic"
+    /// Fills in the form when a session ends. The password is never kept.
+    var username: String?
 }
 
 /// Do not forward login bodies or cookies to a redirect target.
@@ -55,14 +57,16 @@ final class HermesHTTP {
         }
         try Task.checkCancellation()
         let (data, response) = try await session.data(for: request)
-        guard let response = response as? HTTPURLResponse else { throw RPCFailure("Invalid response from Hermes.") }
-        if response.statusCode == 401 || response.statusCode == 403 {
-            throw RPCFailure(path == "/auth/password-login" ? "Incorrect username or password." : "Your session expired. Sign in again in Settings.", code: 401)
+        guard let response = response as? HTTPURLResponse else { throw RPCFailure("Hermes sent a reply this app can’t read.") }
+        if response.statusCode == 401 {
+            throw RPCFailure(path == "/auth/password-login" ? "Incorrect username or password." : "Your session ended. Sign in again.", code: 401)
         }
         guard (200...299).contains(response.statusCode) else {
             let failure = try? JSONValue.decode(data)
             let detail = failure?["detail"].string ?? ""
-            let message = detail.isEmpty ? "Hermes returned HTTP \(response.statusCode)." : String(detail.prefix(600))
+            // A refusal is not an expired session: signing in again would not help.
+            let fallback = response.statusCode == 403 ? "Hermes refused this request." : "Hermes returned HTTP \(response.statusCode)."
+            let message = detail.isEmpty ? fallback : String(detail.prefix(600))
             throw RPCFailure(response.statusCode == 429 ? "Too many attempts, try again in a moment." : message, code: response.statusCode)
         }
         try persistCookies()
@@ -77,7 +81,7 @@ final class HermesHTTP {
     }
 
     func useToken(_ value: String) throws {
-        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw RPCFailure("Enter the Hermes session token.") }
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw RPCFailure("Enter your Hermes session token.") }
         token = value.trimmingCharacters(in: .whitespacesAndNewlines)
         try Keychain.save(Data(token!.utf8), key: connection.id.uuidString)
     }
@@ -87,7 +91,7 @@ final class HermesHTTP {
         do {
             // A single-use ticket keeps long-lived credentials out of WebSocket URLs (and proxy logs).
             let response = try await request("/api/auth/ws-ticket", method: "POST", body: [:])
-            guard !response["ticket"].string.isEmpty else { throw RPCFailure("Hermes did not provide a WebSocket ticket.") }
+            guard !response["ticket"].string.isEmpty else { throw RPCFailure("Hermes didn’t let this app open a live connection. Try again.") }
             url = connection.endpoint.socket(ticket: response["ticket"].string, path: path, query: query)
         } catch let failure as RPCFailure where token != nil && [401, 404, 405].contains(failure.code) {
             // Loopback/insecure gateways have no ticket route: only they still take `?token=`.

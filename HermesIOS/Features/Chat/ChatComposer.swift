@@ -14,12 +14,18 @@ struct ComposerState: Equatable {
     var voiceDisabled = false
     var attachDisabled = false
     var attachOpen = false
+    /// Tapping the round button saves the message for the next connection.
+    var later = false
+    var stopping = false
+    /// Why the message can't go out now. Shown as soon as there is something to send.
+    var blocked: String?
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.running == rhs.running && lhs.canSend == rhs.canSend && lhs.sending == rhs.sending
             && lhs.importing == rhs.importing && lhs.chatError == rhs.chatError && lhs.hasUnread == rhs.hasUnread
             && lhs.agentName == rhs.agentName && lhs.agentTitle == rhs.agentTitle
             && lhs.voiceDisabled == rhs.voiceDisabled && lhs.attachDisabled == rhs.attachDisabled && lhs.attachOpen == rhs.attachOpen
+            && lhs.later == rhs.later && lhs.stopping == rhs.stopping && lhs.blocked == rhs.blocked
             && lhs.attachments.map(\.id) == rhs.attachments.map(\.id) && lhs.attachments.map(\.name) == rhs.attachments.map(\.name)
     }
 }
@@ -33,6 +39,14 @@ struct ChatComposerContainer: View {
     let present: (ChatSheet) -> Void
     let attach: (AttachChoice) -> Void
     let willSend: () -> Void
+
+    private var blocked: String? {
+        guard !model.demo, !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.attachments.isEmpty else { return nil }
+        if model.transcript.lost != nil { return "Tap Continue above before sending." }
+        guard case .problem(let problem) = model.status else { return model.status == .connecting ? "Connecting. Your draft is saved." : nil }
+        if model.canSendLater { return problem.title + ". Tap the clock to send this when Hermes is back." }
+        return problem.title + ". Your draft is saved." + (model.attachments.isEmpty ? "" : " Files need a connection.")
+    }
 
     var body: some View {
         let running = model.transcript.running
@@ -49,7 +63,10 @@ struct ChatComposerContainer: View {
             agentTitle: model.agent?.title ?? "Hermes",
             voiceDisabled: model.sending || model.opening || running || (!model.demo && model.state != .connected),
             attachDisabled: model.sending || model.importingAttachments || attachments.count >= 4,
-            attachOpen: attachOpen
+            attachOpen: attachOpen,
+            later: model.canSendLater,
+            stopping: model.stopping,
+            blocked: blocked
         )
         ChatComposer(model: model, state: state, focused: focused, attachOpen: $attachOpen, present: present,
                      attach: attach, willSend: willSend).equatable()
@@ -131,7 +148,7 @@ struct ChatComposer: View, Equatable {
                 }
                 let words = try await api.transcribe(data, mimeType: recorder.mimeType)
                 guard id == captureID, context == model.attachmentContext else { return }
-                guard !words.isEmpty else { throw RPCFailure("No speech detected. Try again.") }
+                guard !words.isEmpty else { throw RPCFailure("No words were heard. Try again.") }
                 model.draft += (model.draft.last?.isWhitespace == false ? " " : "") + words
                 model.draftChanged()
             } catch {
@@ -176,29 +193,31 @@ struct ChatComposer: View, Equatable {
                     } else { ProgressView().controlSize(.small) }
                 }.frame(width: 44, height: 44)
             }.accessibilityLabel("Finish dictation").disabled(phase == .preparing || phase == .transcribing)
-            if state.running { sendButton.disabled(model.controlBusy) }
+            if state.running { sendButton }
         }.buttonStyle(.plain)
     }
 
     @ViewBuilder private var sideRow: some View {
-        let items = model.sideQuestions[model.attachmentContext] ?? []
+        let items = model.sideChats
         if !items.isEmpty {
             HStack(spacing: 8) {
                 Label("Side chats", systemImage: "bubble.left.and.bubble.right")
                     .font(.caption).foregroundStyle(.secondary).fixedSize()
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        ForEach(items, id: \.id) { item in
+                        ForEach(items.reversed()) { item in
                             Button { openSide(item.id) } label: {
                                 HStack(spacing: 6) {
-                                    if model.transcript.sideReplies[item.id] == nil && model.sideAnswers[model.attachmentContext]?[item.id] == nil {
-                                        Circle().fill(AppTheme.accent).frame(width: 6, height: 6)
-                                    }
+                                    if item.isOpen { ProgressView().controlSize(.mini) }
+                                    else if item.state == .answered, !item.read { Circle().fill(AppTheme.accent).frame(width: 7, height: 7) }
+                                    else if item.state != .answered { Image(systemName: "exclamationmark.circle").foregroundStyle(AppTheme.accent) }
                                     Text(item.question).lineLimit(1)
                                 }.font(.caption).padding(.horizontal, 11).padding(.vertical, 7)
                                     .background(Color.secondary.opacity(0.11), in: Capsule())
                                     .frame(maxWidth: 192, minHeight: 44)
-                            }.buttonStyle(.plain).accessibilityLabel("Open side chat: " + item.question)
+                            }.buttonStyle(.plain).accessibilityLabel("Side chat: " + item.question)
+                                .accessibilityValue(item.isOpen ? "Waiting for the reply" : item.state == .answered ? (item.read ? "" : "New reply") : "No reply")
+                                .accessibilityIdentifier("side-chat-pill")
                         }
                     }.fixedSize(horizontal: true, vertical: false)
                 }
@@ -212,12 +231,12 @@ struct ChatComposer: View, Equatable {
                 if state.running && model.sharedSession {
                     Button { Task { await model.directTurn(steer: false) } } label: {
                         Label("Queue", systemImage: "text.badge.plus")
-                    }.accessibilityHint("Send after this run finishes")
+                    }.accessibilityHint("Sends when this reply ends").accessibilityIdentifier("queue-draft")
                         .disabled(!canDirect)
                     Button { Task { await model.directTurn(steer: true) } } label: {
                         Label("Steer", systemImage: "arrow.turn.up.right")
-                    }.accessibilityHint("Guide the current run")
-                        .disabled(!canDirect || model.transcript.executionGeneration == nil)
+                    }.accessibilityHint("Gives this to the run already going").accessibilityIdentifier("steer-draft")
+                        .disabled(!canDirect)
                 }
             }.font(.subheadline.weight(.medium)).frame(minHeight: 44).padding(.horizontal, 6)
         }
@@ -233,16 +252,7 @@ struct ChatComposer: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !model.transcript.queuedMessages.isEmpty {
-                Menu {
-                    ForEach(Array(model.transcript.queuedMessages.enumerated()), id: \.offset) { entry in
-                        Text(entry.element)
-                    }
-                } label: {
-                    Label("\(model.transcript.queuedMessages.count) queued", systemImage: "list.bullet")
-                        .font(.caption.weight(.medium)).padding(.horizontal, 6)
-                }
-            }
+            TurnStatusContainer(model: model)
             if !active {
                 sideRow
                 if state.running && model.sharedSession { turnActions }
@@ -281,13 +291,17 @@ struct ChatComposer: View, Equatable {
                         }
                     }.padding(.horizontal, 4).accessibilityIdentifier("pending-attachments")
                 }
-                if state.importing { ProgressView("Add…").font(.caption).padding(8) }
+                if let reason = state.blocked {
+                    Text(reason).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.top, 8)
+                        .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("send-blocked")
+                }
+                if state.importing { ProgressView("Adding…").font(.caption).padding(8) }
                 if let error = state.chatError {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "exclamationmark.circle").padding(.top, 12)
                         Text(error).font(.caption).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
                         Button { model.chatError = nil } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                            .accessibilityLabel("Close Message")
+                            .accessibilityLabel("Dismiss message")
                     }.foregroundStyle(AppTheme.accent).padding(.leading, 8).accessibilityIdentifier("chat-error")
                 }
                 ZStack {
@@ -308,7 +322,7 @@ struct ChatComposer: View, Equatable {
                                 }.buttonStyle(.plain).accessibilityLabel("Start dictation")
                                     .disabled(model.voiceActive || state.sending || model.state != .connected)
                             }
-                            trailingButton.disabled(model.controlBusy)
+                            trailingButton
                         }.transition(toolbarTransition)
                     }
                 }
@@ -326,7 +340,7 @@ struct ChatComposer: View, Equatable {
                 .accessibilityIdentifier("composer-surface")
         }.padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 8).frame(maxWidth: 750).frame(maxWidth: .infinity)
             .animation(.spring(response: 0.34, dampingFraction: 0.8), value: state.attachOpen)
-            .sheet(isPresented: $sideOpen) { SideQuestionsView(target: sideTarget, model: model) }
+            .sheet(isPresented: $sideOpen) { SideChatsView(target: sideTarget, model: model) }
             .onChange(of: model.attachmentContext) { _, _ in cancelRecording(); sideOpen = false }
             .onChange(of: scenePhase) { _, phase in if phase == .background { cancelRecording() } }
             .onDisappear { cancelRecording() }
@@ -340,7 +354,7 @@ struct ChatComposer: View, Equatable {
                 .rotationEffect(.degrees(state.attachOpen ? 45 : 0))
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(state.attachDisabled && state.attachments.count < 4)
-            .accessibilityLabel(state.attachOpen ? "Close Attachments" : "Add Attachment").accessibilityIdentifier("message-actions")
+            .accessibilityLabel(state.attachOpen ? "Close attachments" : "Add attachment").accessibilityIdentifier("message-actions")
     }
 
     /// Voice while the field is empty; send (or stop) as soon as there is something to send or a reply is running.
@@ -358,75 +372,33 @@ struct ChatComposer: View, Equatable {
             Image(systemName: "waveform").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
                 .frame(width: 40, height: 40).background(AppTheme.blue, in: Circle())
                 .frame(width: 44, height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("Voice conversation").accessibilityIdentifier("voice-mode")
+        }.buttonStyle(.plain).accessibilityLabel("Voice chat").accessibilityIdentifier("voice-mode")
             .disabled(state.voiceDisabled).opacity(state.voiceDisabled ? 0.45 : 1)
     }
+
+    /// Stop needs a connection. A message written offline can wait, also while a run is still going.
+    private var stops: Bool { state.running && !state.later }
 
     private var sendButton: some View {
         Button {
             Task {
                 // Read live state at tap time rather than the last rendered value.
-                if state.running { if model.transcript.running { await model.interrupt() } }
-                else if model.transcript.running { return }
+                if state.later { if model.canSendLater { Haptics.send(); willSend(); model.sendLater() } }
+                else if state.running { if model.transcript.running { await model.interrupt() } }
+                else if model.transcript.running || model.canSendLater { return }
                 else { Haptics.send(); willSend(); await model.send() }
             }
         } label: {
-            Image(systemName: state.running ? "stop.fill" : "arrow.up")
-                .font(.system(size: state.running ? 13 : 18, weight: .semibold))
-                .foregroundStyle(.white).frame(width: 40, height: 40)
-                .background(state.canSend || state.running ? AppTheme.blue : Color.secondary.opacity(0.28), in: Circle())
-                .frame(width: 44, height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!state.canSend && !state.running)
-            .accessibilityLabel(state.running ? "Stop generating" : "Send")
+            Group {
+                if stops && state.stopping { ProgressView().tint(.white) }
+                else { Image(systemName: stops ? "stop.fill" : state.later ? "clock" : "arrow.up").font(.system(size: stops ? 13 : 18, weight: .semibold)) }
+            }
+            .foregroundStyle(.white).frame(width: 40, height: 40)
+            .background(state.canSend || state.running || state.later ? AppTheme.blue : Color.secondary.opacity(0.28), in: Circle())
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(!state.canSend && !state.running && !state.later)
+            .accessibilityLabel(stops ? (state.stopping ? "Stopping" : "Stop") : state.later ? "Send when connected" : "Send")
             .accessibilityIdentifier("send-message")
-    }
-}
-
-private struct SideQuestionsView: View {
-    let target: String?
-    @Bindable var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let key = model.attachmentContext
-        let text = Binding(get: { model.sideDrafts[key] ?? "" }, set: { model.sideDrafts[key] = $0 })
-        NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        Text("Ask about the main chat without interrupting it. Each question uses the main conversation as context. Side replies stay here for this session.")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        ForEach(model.sideQuestions[key] ?? [], id: \.id) { item in
-                            Text(item.question).font(.headline).id(item.id)
-                            if let answer = model.transcript.sideReplies[item.id] ?? model.sideAnswers[key]?[item.id] {
-                                MarkdownText(text: answer.isEmpty ? "No reply returned." : answer).textSelection(.enabled)
-                            } else {
-                                Label("Waiting for a side reply", systemImage: "clock").font(.subheadline)
-                            }
-                            Divider()
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
-                }
-                .onAppear { if let id = target ?? model.sideQuestions[key]?.last?.id { proxy.scrollTo(id, anchor: .top) } }
-                .onChange(of: model.sideQuestions[key]?.last?.id) { _, id in
-                    if let id { proxy.scrollTo(id, anchor: .top) }
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                HStack {
-                    TextField("Ask a side question", text: text, axis: .vertical).lineLimit(1...5)
-                    Button { Task { await model.askSideQuestion() } } label: {
-                        Image(systemName: "arrow.up.circle.fill").font(.title).frame(width: 44, height: 44)
-                    }.accessibilityLabel("Ask side question")
-                        .disabled(model.controlBusy || model.state != .connected || text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }.padding(.horizontal).background(.bar)
-            }
-            .navigationTitle("Side chat").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .alert("Side chat", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
-                Button("OK") { model.notice = nil }
-            } message: { Text(model.notice ?? "") }
-        }
     }
 }
 

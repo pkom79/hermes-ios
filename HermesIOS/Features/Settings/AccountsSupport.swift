@@ -39,7 +39,7 @@ struct AccountsCredential: Identifiable, Equatable {
     }
 
     var title: String { Accounts.knownTitles[key] ?? (providerLabel.isEmpty ? key : "\(providerLabel) · \(Accounts.suffix(key))") }
-    var status: String { isSet ? (hint.isEmpty ? "Configured" : "Configured · \(hint)") : "Undefined" }
+    var status: String { isSet ? (hint.isEmpty ? "Configured" : "Configured · \(hint)") : "Not set" }
 }
 
 enum Accounts {
@@ -98,7 +98,7 @@ enum Accounts {
     ]
 
     static func scopeNote(_ title: String) -> String {
-        "These values are saved in the .env file of the profile \(title). Each agent has its own keys. They are never kept on this iPhone."
+        "Saved on your Hermes server, for \(title) only. Never kept on this iPhone."
     }
 }
 
@@ -127,7 +127,7 @@ final class AccountsEnvStore {
     /// PUT /api/env — writes the profile's .env through the server's credential lifecycle.
     @discardableResult func save(_ key: String, value: String, providerSetup: Bool = false) async -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { tools.error = "First enter a value."; return false }
+        guard !trimmed.isEmpty else { tools.error = "Enter a value first."; return false }
         var done = false
         await tools.perform {
             var body: [String: JSONValue] = ["key": .string(key), "value": .string(trimmed)]
@@ -224,12 +224,12 @@ struct AccountsCredentialEditor: View {
     private var row: AccountsCredential? { store.rows[key] }
 
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(row?.title ?? key).font(.headline)
                     Text(key).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-                    AccountsStatusLabel(set: row?.isSet == true, text: row?.status ?? "Undefined")
+                    AccountsStatusLabel(set: row?.isSet == true, text: row?.status ?? "Not set")
                 }.padding(.vertical, 4)
             } footer: {
                 if let detail = row?.detail, !detail.isEmpty { Text(detail) }
@@ -257,7 +257,7 @@ struct AccountsCredentialEditor: View {
             } header: {
                 Text(row?.isSet == true ? "Replace current value" : "Define")
             } footer: {
-                Text("The value is sent to Hermes for \(profileTitle), then erased from this field. Hermes PK does not keep it.")
+                Text("Sent to Hermes for \(profileTitle). Hermes PK doesn’t keep it.")
             }
             if let confirmation { Section { Label(confirmation, systemImage: "checkmark.circle").foregroundStyle(.green) } }
             ToolFeedback(tools: store.tools)
@@ -268,11 +268,11 @@ struct AccountsCredentialEditor: View {
                 Section { Button("Delete", role: .destructive) { removing = true }.disabled(store.tools.busy || store.tools.app.demo) }
             }
         }.modernList().navigationTitle(row?.title ?? key).navigationBarTitleDisplayMode(.inline)
-            .appConfirm("Delete \(key) About?", isPresented: $removing) {
+            .appConfirm("Delete \(key)?", isPresented: $removing) {
                 Button("Delete", role: .destructive) {
                     Task { if await store.remove(key) { confirmation = "\(key) deleted." } }
                 }
-            } message: { Text("The value stored for \(profileTitle) will be removed from the server. This action cannot be cancelled from the app.") }
+            } message: { Text("This removes \(profileTitle)’s value from the server. It can’t be undone.") }
             .appConfirm(followUp?.title ?? "", isPresented: $offering, cancel: nil) {
                 ForEach(Array((followUp?.actions ?? []).enumerated()), id: \.offset) { _, action in
                     Button(action.label) {
@@ -293,7 +293,7 @@ struct AccountsCredentialEditor: View {
 struct AccountsDemoNotice: View {
     var body: some View {
         Section {
-            Label("Overview: Connect your Hermes to manage these settings on your server.", systemImage: "info.circle")
+            Label("Demo. Connect to Hermes to change real settings.", systemImage: "info.circle")
                 .font(.subheadline).foregroundStyle(.secondary)
         }
     }

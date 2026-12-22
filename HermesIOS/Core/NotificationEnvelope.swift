@@ -3,7 +3,16 @@ import Foundation
 
 /// The clear-text `hermes` object of a push (v0.1 and v0.2). Only identifiers; the text is in `enc`.
 public struct NotificationEnvelope: Equatable, Sendable {
-    public enum Kind: String, Sendable { case turn, tool }
+    public enum Kind: String, Sendable {
+        /// A reply ended, an agent used `ios_notify`, or a reply couldn't finish.
+        case turn, tool, failed
+        /// Someone must decide, answer, or type a password or code.
+        case approval, question, answer
+        /// What replaces those alerts: time ran out, or (silently) somebody answered.
+        case expired, unanswered, clear
+        /// Hermes restarted during the work, and the alert people send themselves from Settings.
+        case restarted, test
+    }
     public let connectionID: UUID
     public let profile: String
     /// Absent for `ios_notify` with `open_conversation=false`.
@@ -11,6 +20,8 @@ public struct NotificationEnvelope: Equatable, Sendable {
     public let eventID: String
     public let kind: Kind
     public let enc: String?
+    /// The request behind `approval`, `question`, `answer` and what replaces them.
+    public let promptID: String?
 
     public init?(_ payload: JSONValue) {
         let value = payload["hermes"]
@@ -24,6 +35,8 @@ public struct NotificationEnvelope: Equatable, Sendable {
         kind = Kind(rawValue: value["kind"].string) ?? .turn // v0.1 pushes carry no kind
         let encoded = value["enc"].string
         enc = encoded.isEmpty ? nil : encoded
+        let prompt = value["prompt_id"].string
+        promptID = Self.valid(prompt) ? prompt : nil
     }
 
     /// Same value as the server's `notification_payload`: SHA-256 hex of "connection:profile[:session]".
@@ -33,6 +46,12 @@ public struct NotificationEnvelope: Equatable, Sendable {
         var seed = "\(connection.uuidString):\(profile)"
         if let session, !session.isEmpty { seed += ":" + session }
         return SHA256.hash(data: Data(seed.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Same value as the server's `text_digest`: lets it tell which run answers which message.
+    public static func digest(_ text: String) -> String {
+        let plain = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return plain.isEmpty ? "" : SHA256.hash(data: Data(plain.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     static func valid(_ value: String) -> Bool {

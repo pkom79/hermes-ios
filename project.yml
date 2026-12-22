@@ -7,7 +7,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: 6
+    CURRENT_PROJECT_VERSION: 7
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     SWIFT_STRICT_CONCURRENCY: complete
@@ -28,6 +28,8 @@ targets:
         embed: true
       - target: HermesIOSWidgets
         embed: true
+      - target: HermesIOSShare
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.hermesios.HermesIOS
@@ -35,8 +37,6 @@ targets:
         CODE_SIGN_ENTITLEMENTS: HermesIOS/Resources/HermesIOS.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
-    scheme:
-      testTargets: [HermesIOSUITests]
   HermesIOSNotificationService:
     type: app-extension
     platform: iOS
@@ -48,11 +48,36 @@ targets:
           - NotificationCrypto.swift
           - NotificationEnvelope.swift
           - NotificationKeyStore.swift
+          - NotificationTarget.swift
+          - NotificationText.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.hermesios.HermesIOS.NotificationService
         INFOPLIST_FILE: HermesIOSNotificationService/Info.plist
         CODE_SIGN_ENTITLEMENTS: HermesIOSNotificationService/HermesIOSNotificationService.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+  HermesIOSShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - HermesIOSShare
+      - HermesIOS/Core
+      - path: HermesIOS/Networking
+        includes:
+          - AgentHandoff.swift
+          - AttachmentUpload.swift
+          - HermesHTTP.swift
+          - HermesSocket.swift
+          - Keychain.swift
+      - path: HermesIOS/Features
+        includes:
+          - PhotoAttachment.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.hermesios.HermesIOS.Share
+        INFOPLIST_FILE: HermesIOSShare/Info.plist
+        CODE_SIGN_ENTITLEMENTS: HermesIOSShare/HermesIOSShare.entitlements
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
   HermesIOSWidgets:
@@ -108,6 +133,7 @@ schemes:
         HermesIOSVoiceTests: [test]
     test:
       targets: [HermesIOSUITests, HermesIOSVoiceTests]
+      preferredScreenCaptureFormat: screenshots
       environmentVariables:
         HERMES_IOS_INTEGRATION: "1"
   HermesIOS:
@@ -117,3 +143,4 @@ schemes:
         HermesIOSUITests: [test]
     test:
       targets: [HermesIOSUITests]
+      preferredScreenCaptureFormat: screenshots

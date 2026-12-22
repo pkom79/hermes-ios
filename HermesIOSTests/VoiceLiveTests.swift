@@ -92,9 +92,9 @@ final class VoiceLiveTests: XCTestCase {
                           running: true, receivedReply: false, tools: tools)
         }
         XCTAssertEqual(next(102, []), "I'll take care of it.")
-        XCTAssertEqual(next(110, [search, privateTool, completed]), "I'm looking for information on the web.")
+        XCTAssertEqual(next(110, [search, privateTool, completed]), "I'm searching the web.")
         XCTAssertNil(next(111, [read]))
-        XCTAssertEqual(next(118, [search, read]), "I'm looking at the necessary files.")
+        XCTAssertEqual(next(118, [search, read]), "I'm reading the files.")
         XCTAssertNil(next(130, [privateTool, completed]))
         // Unknown tool names never become spoken content; a fresh delegation resets the cap.
         var fresh = VoiceLiveProgress(startedAt: 200)

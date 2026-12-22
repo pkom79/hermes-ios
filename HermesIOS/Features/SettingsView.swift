@@ -8,7 +8,7 @@ struct ConnectionsView: View {
     @State private var removing: SavedConnection?
     @State private var guide = false
     var body: some View {
-        List {
+        AppList {
             Section {
                 ForEach(model.connections) { connection in
                     VStack(alignment: .leading, spacing: 9) {
@@ -37,7 +37,7 @@ struct ConnectionsView: View {
                 Text("Each server has its own agents. Removing a connection clears its cache on this phone. Your server data stays intact.").font(.footnote)
             }
             Section {
-                Button { guide = true } label: { Label("Tailscale & Hermes Guide", systemImage: "book") }
+                Button { guide = true } label: { Label("Setup guide", systemImage: "book") }
             }
             if model.demo {
                 Section { Button("Exit demo") { model.demo = false; model.selected = nil; model.profiles = []; model.transcript = Transcript() } }
@@ -60,27 +60,27 @@ struct ConnectionsView: View {
 struct AboutView: View {
     let model: AppModel
     var body: some View {
-        List {
+        AppList {
             Section {
                 HStack(spacing: 17) {
                     AgentMark(size: 48)
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Hermes PK").font(.system(size: 28, weight: .semibold, design: .rounded))
-                        Text("Private mobile client for Hermes Agent").font(.caption).foregroundStyle(.secondary)
+                        Text("Your Hermes agents on iPhone").font(.caption).foregroundStyle(.secondary)
                     }
                 }.padding(.vertical, 14)
             }.listRowBackground(Color.clear)
-            Section("Simple, by nature") {
-                Label("Native SwiftUI interface", systemImage: "iphone")
+            Section("Private by design") {
+                Label("Native iPhone app", systemImage: "iphone")
                 Label("Direct connection to your server", systemImage: "point.3.connected.trianglepath.dotted")
                 Label("No Hermes PK account, no telemetry", systemImage: "hand.raised")
             }.font(.subheadline)
             Section {
                 Link(destination: URL(string: "https://github.com/pkom79/hermes-ios")!) { Label("Source code", systemImage: "chevron.left.forwardslash.chevron.right") }
-                Link(destination: URL(string: "https://hermes-agent.nousresearch.com/docs/")!) { Label("Hermes Documentation", systemImage: "arrow.up.right.square") }
+                Link(destination: URL(string: "https://hermes-agent.nousresearch.com/docs/")!) { Label("Hermes documentation", systemImage: "arrow.up.right.square") }
                 HStack { Text("Version"); Spacer(); Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0").foregroundStyle(.secondary) }
             } footer: {
-                Text("Hermes PK is an independent community client for Hermes Agent from Us Research. The conversations are cached on this device.").font(.footnote)
+                Text("Hermes PK is an independent app for Hermes Agent by Nous Research. Chats are also saved on this iPhone.").font(.footnote)
             }
         }.modernList()
             .navigationTitle("About").navigationBarTitleDisplayMode(.inline)

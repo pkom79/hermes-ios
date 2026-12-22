@@ -15,7 +15,7 @@ extension AgentConfigStore {
     func routeSummary(provider: String, model: String, effort: String? = nil, inherits: String? = nil) -> String {
         var text: String
         if provider.isEmpty || provider == "auto" {
-            text = inherits.map { "inheritance of \($0)" } ?? "auto · use the main model"
+            text = inherits.map { "same as \($0)" } ?? "Automatic · main model"
         } else {
             text = "\(providerName(provider)) · \(model.isEmpty ? "(provider default)" : model)"
         }
@@ -55,7 +55,7 @@ struct ModelPickerView: View {
     }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Search for a model")
             Section {
                 Text(footnote).font(.subheadline).foregroundStyle(.secondary)
@@ -106,7 +106,7 @@ struct ModelPickerView: View {
                             guard let provider = store.providers.first(where: { $0["slug"].string == customProvider }) else { return }
                             pick(provider, customModel.trimmingCharacters(in: .whitespacesAndNewlines))
                         }.disabled(customModel.trimmingCharacters(in: .whitespaces).isEmpty || customProvider.isEmpty || working)
-                    } header: { Text("Custom model") } footer: { Text("For a model that the provider does not list yet.") }
+                    } header: { Text("Custom model") } footer: { Text("For a model the provider doesn’t list yet.") }
                 }
             }
         }.modernList().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
@@ -116,7 +116,7 @@ struct ModelPickerView: View {
                 customProvider = currentProvider.isEmpty || currentProvider == "auto" ? store.providers.first?["slug"].string ?? "" : currentProvider
             }
             .refreshable { await store.loadModelOptions(refresh: true) }
-            .appAlert("Confirmation of Hermes", isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } })) {
+            .appAlert("Confirm this model", isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } })) {
                 Button("Confirm") {
                     guard var body = confirmation?.body.object else { return }
                     body["confirm_expensive_model"] = true; confirmation = nil
@@ -128,9 +128,9 @@ struct ModelPickerView: View {
 
     private var footnote: String {
         switch target {
-        case .main: "Applies to new sessions of \(store.title). Open chats keep their current model."
-        case .auxiliary: "This task will use this model instead of the main model."
-        case .choose: "Choose a provider and then a model."
+        case .main: "Applies to \(store.title)’s new chats. Open chats keep their model."
+        case .auxiliary: "This task uses it instead of the main model."
+        case .choose: "Choose a provider, then a model."
         }
     }
 
@@ -184,7 +184,7 @@ struct MainModelSettingsView: View {
     private var capabilities: JSONValue { store.providers.first { $0["slug"].string == provider }?["capabilities"][model] ?? .null }
 
     var body: some View {
-        List {
+        AppList {
             Section {
                 HStack(spacing: 14) {
                     Image(systemName: "shippingbox").font(.title2).foregroundStyle(AppTheme.accent).accessibilityHidden(true)
@@ -192,7 +192,7 @@ struct MainModelSettingsView: View {
                         Text(model.isEmpty ? "No model selected" : model).font(.headline).fixedSize(horizontal: false, vertical: true)
                         if !provider.isEmpty { Text(store.providerName(provider)).font(.caption).foregroundStyle(.secondary) }
                         if store.modelInfo["effective_context_length"].int > 0 {
-                            Text("Context: \(store.modelInfo["effective_context_length"].int.formatted()) jetons").font(.caption).foregroundStyle(.secondary)
+                            Text("Context: \(store.modelInfo["effective_context_length"].int.formatted()) tokens").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }.padding(.vertical, 6).accessibilityElement(children: .combine)
@@ -200,7 +200,7 @@ struct MainModelSettingsView: View {
                     ModelPickerView(store: store, title: "Main model", target: .main, currentProvider: provider, currentModel: model)
                 } label: { Label("Change model", systemImage: "arrow.left.arrow.right") }
                     .accessibilityIdentifier("settings-change-model")
-            } footer: { Text("The new sessions of this agent are applicable. A conversation in progress keeps its model.") }
+            } footer: { Text("Applies to this agent’s new chats. Open chats keep their model.") }
             SettingsFeedback(store: store)
             Section("Default") {
                 if capabilities["reasoning"] != false { ConfigFieldRow(store: store, key: "agent.reasoning_effort") }
@@ -211,7 +211,7 @@ struct MainModelSettingsView: View {
                     ConfigFieldRow(store: store, key: "model_context_length")
                 } header: { Text("Context") } footer: {
                     if store.modelInfo["auto_context_length"].int > 0 {
-                        Text("Automatically detected: \(store.modelInfo["auto_context_length"].int.formatted()) jetons.")
+                        Text("Detected: \(store.modelInfo["auto_context_length"].int.formatted()) tokens.")
                     }
                 }
             }
@@ -230,21 +230,21 @@ struct FallbackModelsView: View {
     private var routes: [FallbackRoute] { FallbackRoute.parse(store.value("fallback_providers")) }
 
     var body: some View {
-        List {
+        AppList {
             Section { Text("If the default model fails, Hermes tries these providers and models in order.").font(.subheadline).foregroundStyle(.secondary) }
             SettingsFeedback(store: store)
-            Section("Test command") {
+            Section("Order to try") {
                 if routes.isEmpty {
-                    Text("No backup model, the default model is used except in case of failure.").font(.subheadline).foregroundStyle(.secondary)
+                    Text("No fallback. If the main model fails, the reply fails.").font(.subheadline).foregroundStyle(.secondary)
                 }
                 ForEach(Array(routes.enumerated()), id: \.offset) { index, route in
                     HStack(spacing: 12) {
                         Text("\(index + 1)").font(.caption.monospaced()).foregroundStyle(.secondary).frame(minWidth: 18)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(route.model.isEmpty ? "Model to choose" : route.model).font(.subheadline.weight(.medium))
+                            Text(route.model.isEmpty ? "Choose a model" : route.model).font(.subheadline.weight(.medium))
                             Text(store.providerName(route.provider)).font(.caption).foregroundStyle(.secondary)
                         }
-                    }.accessibilityElement(children: .combine).accessibilityLabel("Fallback \(index + 1) : \(route.model), \(store.providerName(route.provider))")
+                    }.accessibilityElement(children: .combine).accessibilityLabel("Fallback \(index + 1): \(route.model), \(store.providerName(route.provider))")
                 }
                 .onDelete { offsets in write(routes.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)) }
                 .onMove { source, destination in
@@ -275,19 +275,19 @@ enum AuxiliaryTasks {
                           "triage_specifier", "kanban_decomposer", "profile_describer", "curator"]
 
     static let copy: [String: (label: String, hint: String)] = [
-        "vision": ("Vision", "Image analysis"), "compression": ("Compression", "Context compaction"),
-        "skills_hub": ("Skills hub", "Searching for skills"), "approval": ("Approval", "Smart Self-Approval"),
-        "mcp": ("MCP", "MCP Tool Routing"), "title_generation": ("Title generation", "Session titles"),
-        "review": ("Review", "Review Sub-Agent"), "voice_chat": ("Voice chat", "Spoken Answers to Voice Mode"),
-        "triage_specifier": ("Compute precision", "Kanban specification details"), "kanban_decomposer": ("Kanban Decomposition", "Decomposition of tasks"),
-        "profile_describer": ("Profile Description", "Automatic profile descriptions"), "curator": ("Curator", "Review of the use of skills"),
-        "background_review": ("Background review", "Read aloud after each turn"), "goal_judge": ("Goal evaluator", "Monitoring of /goal"),
-        "memory_query_rewrite": ("Memory search", "Reformulation of memory requests"), "moa_aggregator": ("MoA aggregator", "Mixture of Agents"),
-        "moa_reference": ("MoA References", "Opinions of reference models"), "monitor": ("Monitoring", "Run history"),
-        "tts_audio_tags": ("Audio tags", "Expression of voice synthesis")
+        "vision": ("Vision", "Image analysis"), "compression": ("Compression", "Summarizing long chats"),
+        "skills_hub": ("Skills hub", "Finding skills"), "approval": ("Approval", "Checking risky actions"),
+        "mcp": ("MCP", "Choosing MCP tools"), "title_generation": ("Titles", "Chat titles"),
+        "review": ("Review", "Review sub-agent"), "voice_chat": ("Voice chat", "Spoken replies in voice mode"),
+        "triage_specifier": ("Task details", "Filling in Kanban tasks"), "kanban_decomposer": ("Task splitting", "Splitting Kanban tasks"),
+        "profile_describer": ("Agent description", "Automatic agent descriptions"), "curator": ("Curator", "Reviewing how skills are used"),
+        "background_review": ("Background review", "Review after each reply"), "goal_judge": ("Goal check", "Following a /goal"),
+        "memory_query_rewrite": ("Memory search", "Rewording memory searches"), "moa_aggregator": ("MoA aggregator", "Mixture of Agents"),
+        "moa_reference": ("MoA references", "Opinions of the reference models"), "monitor": ("Monitoring", "Run history"),
+        "tts_audio_tags": ("Audio tags", "Expression in spoken replies")
     ]
 
-    static let voiceChatExplanation = "Choose a faster model for voice conversations and voice notes. Auto uses the main model. Hermes also falls back to the main model if the conversation is too long."
+    static let voiceChatExplanation = "A faster model for voice chats and voice notes. Automatic uses the main model, and so do very long chats."
 
     static func label(_ task: String, server: JSONValue = .null) -> String {
         copy[task]?.label ?? (server["label"].string.isEmpty ? task.replacingOccurrences(of: "_", with: " ").capitalized : server["label"].string)
@@ -310,8 +310,8 @@ struct AuxiliaryModelsView: View {
     }
 
     var body: some View {
-        List {
-            Section { Text("Support tasks run on the default main model. Assign a dedicated model to any task to replace it.").font(.subheadline).foregroundStyle(.secondary) }
+        AppList {
+            Section { Text("These background tasks use the main model unless you give them their own.").font(.subheadline).foregroundStyle(.secondary) }
             SettingsFeedback(store: store)
             Section {
                 ForEach(tasks, id: \.self) { task in
@@ -327,16 +327,16 @@ struct AuxiliaryModelsView: View {
                 }
             }
             if !slots.isEmpty {
-                Section { Button("Reset all to primary", role: .destructive) { confirmReset = true } }
+                Section { Button("Use the main model for all", role: .destructive) { confirmReset = true } }
             }
-        }.modernList().navigationTitle("Auxiliary models").navigationBarTitleDisplayMode(.inline)
+        }.modernList().navigationTitle("Helper models").navigationBarTitleDisplayMode(.inline)
             .task {
                 await store.loadAuxiliary()
                 if store.modelOptions.isNull { await store.loadModelOptions() }
             }
             .refreshable { await store.refreshModels() }
-            .appConfirm("Put all the tasks back on the main model?", isPresented: $confirmReset) {
-                Button("Reset All", role: .destructive) {
+            .appConfirm("Use the main model for every task?", isPresented: $confirmReset) {
+                Button("Use for all", role: .destructive) {
                     Task {
                         do {
                             _ = try await store.assignModel(["scope": "auxiliary", "task": "__reset__", "provider": "auto", "model": ""])
@@ -360,7 +360,7 @@ struct AuxiliaryModelsView: View {
     var summary: String {
         let inherits = server["inherit_from"].string
         if !pinned, !inherits.isEmpty, server["effective"]["provider"].string != "auto", !server["effective"]["provider"].string.isEmpty {
-            return "inheritance of \(AuxiliaryTasks.label(inherits)) · " + store.routeSummary(provider: server["effective"]["provider"].string, model: server["effective"]["model"].string)
+            return "same as \(AuxiliaryTasks.label(inherits)) · " + store.routeSummary(provider: server["effective"]["provider"].string, model: server["effective"]["model"].string)
         }
         return store.routeSummary(provider: provider, model: model, effort: effort, inherits: inherits.isEmpty ? nil : AuxiliaryTasks.label(inherits))
     }
@@ -377,7 +377,7 @@ struct AuxTaskDetailView: View {
     }
 
     var body: some View {
-        List {
+        AppList {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(AuxiliaryTasks.hint(task, server: route.server)).font(.subheadline).foregroundStyle(.secondary)
@@ -394,7 +394,7 @@ struct AuxTaskDetailView: View {
                     }, currentProvider: route.provider, currentModel: route.model)
                 } label: { Label("Choose a model", systemImage: "cpu") }
                 if route.pinned {
-                    Button { Task { await followMain() } } label: { Label("Use the main model (auto)", systemImage: "arrow.uturn.backward") }
+                    Button { Task { await followMain() } } label: { Label("Use the main model", systemImage: "arrow.uturn.backward") }
                 }
             }
             if !fieldKeys.isEmpty { Section("Task settings") { ConfigFieldRows(store: store, keys: fieldKeys) } }
@@ -429,8 +429,8 @@ struct MoASettingsView: View {
     }
 
     var body: some View {
-        List {
-            Section { Text("Named presets that appear as models at the Mixture of Agents provider. L的agregator is the active model: it executes each step and its provider charges almost all the cost. Reference models give one notice once per turn.").font(.subheadline).foregroundStyle(.secondary) }
+        AppList {
+            Section { Text("Each preset appears as a model under Mixture of Agents. The aggregator does the work and carries most of the cost. The reference models each give one opinion per reply.").font(.subheadline).foregroundStyle(.secondary) }
             SettingsFeedback(store: store)
             if moa.isNull && store.error == nil { SkeletonRows(count: 3, avatar: false) }
             ForEach(presetNames, id: \.self) { name in presetSection(name) }
@@ -452,7 +452,7 @@ struct MoASettingsView: View {
                     save(presets: presets)
                 }
                 Button("Cancel", role: .cancel) { newName = "" }
-            } message: { Text("It takes back the default preset templates, which you can then change.") }
+            } message: { Text("Starts from the default preset. You can change it afterwards.") }
     }
 
     @ViewBuilder private func presetSection(_ name: String) -> some View {
@@ -470,7 +470,7 @@ struct MoASettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Aggregator").font(.subheadline.weight(.medium))
                     Text(store.routeSummary(provider: preset["aggregator"]["provider"].string, model: preset["aggregator"]["model"].string)).font(.caption.monospaced()).foregroundStyle(AppTheme.accent)
-                    Text("active model · invoiced for execution").font(.caption).foregroundStyle(.secondary)
+                    Text("does the work · most of the cost").font(.caption).foregroundStyle(.secondary)
                 }
             }
             ForEach(Array(references.enumerated()), id: \.offset) { index, reference in
@@ -493,8 +493,8 @@ struct MoASettingsView: View {
                 })
             } label: { Label("Add a reference model", systemImage: "plus") }
             if name != defaultPreset {
-                Button("Set Default") { save(presets: moa["presets"].object, defaultName: name) }
-                Button("Remove this preset", role: .destructive) {
+                Button("Make default") { save(presets: moa["presets"].object, defaultName: name) }
+                Button("Delete this preset", role: .destructive) {
                     var presets = moa["presets"].object; presets[name] = nil; save(presets: presets)
                 }
             }

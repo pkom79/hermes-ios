@@ -20,16 +20,16 @@ enum AgentSettingsPage: String, CaseIterable, Identifiable, Hashable {
     }
     var detail: String {
         switch self {
-        case .model: "Primary, fallback, auxiliary"
-        case .voice: "Conversation, transcription, synthesis"
-        case .permissions: "When to ask for your consent"
-        case .personality: "SOUL.md, role, what it holds"
-        case .skills: "Its installed skills"
-        case .tools: "What it can use, MCP services"
-        case .credentials: "API keys, without ever displaying them"
+        case .model: "Main, fallback and helper models"
+        case .voice: "Voice chat, transcription, spoken replies"
+        case .permissions: "When Hermes must ask you"
+        case .personality: "Role, personality and what it remembers"
+        case .skills: "What it knows how to do"
+        case .tools: "What it can use"
+        case .credentials: "API keys, never shown"
         case .providers: "Accounts, endpoints, models"
         case .messaging: "Telegram, Discord, Slack…"
-        case .plugins: "Plugins installed and their settings"
+        case .plugins: "Installed extensions"
         }
     }
     var symbol: String {
@@ -98,7 +98,7 @@ private struct AgentSettingsRoot: View {
     private var advancedSections: [SettingsSection] { SettingsCatalog.sections.filter { !["model", "voice", "memory"].contains($0.id) } }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Find a setting")
             if search.isEmpty {
                 Section {
@@ -106,7 +106,7 @@ private struct AgentSettingsRoot: View {
                         AgentAvatar(name: profile, size: 48)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(store.title).font(.system(.title3, design: .default))
-                            Text(profile == "default" ? "Primary agent · \(store.serverName)" : "@\(profile) · \(store.serverName)")
+                            Text(profile == "default" ? "Main agent · \(store.serverName)" : "@\(profile) · \(store.serverName)")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
@@ -130,7 +130,7 @@ private struct AgentSettingsRoot: View {
                             Label("Name, pinning and visibility", systemImage: "person.text.rectangle")
                         }.accessibilityIdentifier("settings-identity")
                     }
-                } footer: { Text("These settings belong to this agent and are stored on its Hermes server.").font(.footnote) }
+                } footer: { Text("These settings are for this agent only. They’re saved on your Hermes server.").font(.footnote) }
             }
             SettingsFeedback(store: store, placeholders: !search.isEmpty)
             if !search.isEmpty {
@@ -149,7 +149,7 @@ private struct AgentSettingsRoot: View {
                         }.accessibilityIdentifier("settings-section-" + section.id)
                     }
                     NavigationLink { OtherSettingsView(store: store) } label: {
-                        SettingsLinkLabel(title: "Other settings", detail: "Everything Hermes exposes", symbol: "ellipsis.circle")
+                        SettingsLinkLabel(title: "Other settings", detail: "Every setting Hermes has", symbol: "ellipsis.circle")
                     }.accessibilityIdentifier("settings-other")
                 }
             }
@@ -225,18 +225,18 @@ struct AgentPersonalityView: View {
     private var name: String { store.profile }
 
     var body: some View {
-        List {
+        AppList {
             Section {
-                TextField("His role, in a few words", text: $detail, axis: .vertical).lineLimit(2...4).disabled(!loaded)
-            } header: { Text("Description") } footer: { Text("Also serves in Hermes to distribute the work among your agents.").font(.footnote) }
+                TextField("Its role, in a few words", text: $detail, axis: .vertical).lineLimit(2...4).disabled(!loaded)
+            } header: { Text("Description") } footer: { Text("Hermes also uses this to choose which agent gets a task.").font(.footnote) }
             Section {
                 TextEditor(text: $soul).frame(minHeight: 160).disabled(!loaded)
-            } header: { Text("Personality · SOUL.md") } footer: { Text("His way of thinking, his tone and his standard operating procedures.").font(.footnote) }
+            } header: { Text("Personality · SOUL.md") } footer: { Text("How it thinks, how it talks and the rules it follows.").font(.footnote) }
             if let error { Section { Text(error).foregroundStyle(AppTheme.accent) } }
             if saved { Section { Label("Saved", systemImage: "checkmark.circle").foregroundStyle(.green) } }
             Section("Memory") {
                 NavigationLink { AgentMemoryFilesView(app: app, profile: name) } label: {
-                    SettingsLinkLabel(title: "Memory files", detail: "What he holds back and what he knows about you", symbol: "doc.text")
+                    SettingsLinkLabel(title: "Memory files", detail: "What it remembers, and what it knows about you", symbol: "doc.text")
                 }
                 ForEach(SettingsCatalog.sections.first { $0.id == "memory" }?.pages ?? []) { page in
                     NavigationLink { SettingsDestination(store: store, pageID: page.id) } label: {
@@ -285,11 +285,11 @@ struct CapabilityView: View {
     private var path: String { mcp ? "/api/mcp/servers" : "/api/tools/toolsets" }
     private var rows: [JSONValue] { (mcp ? servers.data["servers"].array : toolsets.data.array).filter { search.isEmpty || "\($0["name"].string) \($0["description"].string)".localizedCaseInsensitiveContains(search) } }
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Search")
             Section {
                 AppSegmented(title: "Show", selection: $mcp, options: [(value: false, label: "Tools"), (value: true, label: "MCP connections")], identifier: "capabilities-filter")
-                Text("The changes apply to the next sessions for this agent.").font(.caption).foregroundStyle(.secondary)
+                Text("Changes apply to this agent’s new chats.").font(.caption).foregroundStyle(.secondary)
             }
             ToolFeedback(tools: tools)
             ForEach(rows, id: \.["name"].string) { row in
@@ -330,12 +330,12 @@ private struct MCPForm: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 TextField("Name", text: $name).textInputAutocapitalization(.never)
                 TextField("Endpoint URL", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                 ToolFeedback(tools: tools)
-                Text("Add an accessible HTTP MCP server from your agent.").font(.caption).foregroundStyle(.secondary)
-            }.modernList().navigationTitle("Add Connection").navigationBarTitleDisplayMode(.inline)
+                Text("Add an MCP server your agent can reach over HTTP.").font(.caption).foregroundStyle(.secondary)
+            }.modernList().navigationTitle("Add a connection").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     AppToolbarItem(placement: .cancellationAction) {
                         AppCloseButton { dismiss() }

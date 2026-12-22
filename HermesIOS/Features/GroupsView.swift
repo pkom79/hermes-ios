@@ -25,7 +25,7 @@ private final class GroupModel {
         do {
             let capabilities = try await call("groups.capabilities")
             supported = capabilities["driver"].bool && capabilities["methods"].array.contains("groups.send")
-            guard supported else { error = "This server does not yet expose native groups. Update Hermes and restart hermes serve."; return }
+            guard supported else { error = "This server doesn’t support groups yet. Update Hermes and restart it."; return }
             try await refreshRooms()
         } catch { self.error = error.localizedDescription }
     }
@@ -81,7 +81,7 @@ private final class GroupModel {
             _ = try await call("groups.send", pending)
             data.pending.removeValue(forKey: room); data.drafts[room] = ""
             await refresh(room)
-        } catch { self.error = "Sending on hold. Try again uses the same ID and does not create duplicates. \(error.localizedDescription)" }
+        } catch { self.error = "Not confirmed yet. Trying again can’t send it twice. \(error.localizedDescription)" }
         await save()
     }
     func stop(_ room: String) async {
@@ -104,7 +104,7 @@ private final class GroupModel {
     func save() async {
         guard app.connections.contains(where: { $0.id == connectionID }) else { return }
         do { try await cache.save(data, key: connectionID.uuidString + "-groups") }
-        catch { self.error = "The group cache could not be saved." }
+        catch { self.error = "This group couldn’t be saved on your iPhone." }
     }
 }
 
@@ -115,8 +115,8 @@ struct GroupsView: View {
     @State private var creating = false
     @State private var booting = true
     var body: some View {
-        List {
-            AppIntro("Several looks, one conversation. Hermes orchestrates the agents on your server.")
+        AppList {
+            AppIntro("One chat with several agents. Hermes decides who answers.")
             if booting && (model?.data.rooms.isEmpty ?? true) { SkeletonRows(count: 3) }
             if let model {
                 ForEach(model.data.rooms, id: \.["room_id"].string) { room in
@@ -131,7 +131,7 @@ struct GroupsView: View {
                     }
                 }
                 if model.data.rooms.isEmpty && !booting {
-                    ContentUnavailableView("Cross-Ideas", systemImage: "person.2", description: Text("Invite from two to six agents from this server into a group."))
+                    ContentUnavailableView("Cross-Ideas", systemImage: "person.2", description: Text("Create a group with two to six agents."))
                 }
                 if let error = model.error { Text(error).font(.caption).foregroundStyle(AppTheme.accent) }
             }
@@ -154,8 +154,8 @@ private struct GroupEditor: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            Form {
-                TextField("Name of group", text: $name)
+            AppForm {
+                TextField("Group name", text: $name)
                 Section("2 to 6 agents") {
                     ForEach(model.app.profiles) { agent in
                         Toggle(isOn: Binding(get: { members.contains(agent.name) }, set: { enabled in
@@ -210,7 +210,7 @@ private struct GroupChatView: View {
                 }
                 ForEach(Array((model.states[id]?["driver_status"]["pending_actions"].array ?? []).enumerated()), id: \.offset) { _, action in
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(action["member_id"].string.isEmpty ? "An action awaits your answer" : action["member_id"].string).font(.subheadline.weight(.medium))
+                        Text(action["member_id"].string.isEmpty ? "An agent needs your answer" : action["member_id"].string).font(.subheadline.weight(.medium))
                         if action["kind"].string == "approval" {
                             Text(action["approval"]["description"].string.isEmpty ? action["approval"]["command"].string : action["approval"]["description"].string).font(.subheadline).textSelection(.enabled)
                             HStack {
@@ -219,8 +219,8 @@ private struct GroupChatView: View {
                                 Button("Allow once") { approve(action, choice: "once") }.buttonStyle(AppProminentButtonStyle())
                             }
                         } else if action["kind"].string == "retry" {
-                            Button("Retry this task") { retry = action }
-                        } else { Text("This request requires another Hermes interface.").font(.caption).foregroundStyle(.secondary) }
+                            Button("Try this task again") { retry = action }
+                        } else { Text("Answer this one in the Hermes desktop app.").font(.caption).foregroundStyle(.secondary) }
                     }.hermesCard().disabled(model.busy)
                 }
                 if let error = model.error { Text(error).font(.caption).foregroundStyle(AppTheme.accent) }
@@ -231,23 +231,23 @@ private struct GroupChatView: View {
                 AppMenu {
                     AppMenuButton("Stop agents", systemImage: "stop.circle") { Task { await model.stop(id) } }
                     AppMenuButton("Rename", systemImage: "pencil") { title = currentRoom["name"].string; renaming = true }
-                    AppMenuButton("Dissolve the group", systemImage: "trash", role: .destructive) { disbanding = true }
+                    AppMenuButton("Delete group", systemImage: "trash", role: .destructive) { disbanding = true }
                 } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }.disabled(model.busy)
             } }
-            .appAlert("Rename the group", isPresented: $renaming) {
+            .appAlert("Rename group", isPresented: $renaming) {
                 TextField("Name", text: $title)
                 Button("Save") { Task { _ = await model.action("groups.rename", room: id, params: ["name": .string(title), "event_id": .string(UUID().uuidString)]) } }
                 Button("Cancel", role: .cancel) { }
             }
-            .appConfirm("Dissolve this group permanently?", isPresented: $disbanding) {
-                Button("Dissolve", role: .destructive) { Task { if await model.action("groups.disband", room: id, params: ["cancel_id": .string(UUID().uuidString)]) { dismiss() } } }
-            } message: { Text("Hermes will stop the agents and close this group for all its members.") }
-            .appConfirm("Try this job again?", isPresented: Binding(get: { retry != nil }, set: { if !$0 { retry = nil } })) {
+            .appConfirm("Delete this group?", isPresented: $disbanding) {
+                Button("Delete", role: .destructive) { Task { if await model.action("groups.disband", room: id, params: ["cancel_id": .string(UUID().uuidString)]) { dismiss() } } }
+            } message: { Text("Its agents stop, and the group’s chat is removed. This can’t be undone.") }
+            .appConfirm("Try this task again?", isPresented: Binding(get: { retry != nil }, set: { if !$0 { retry = nil } })) {
                 Button("Try again") { guard let action = retry else { return }; retry = nil; Task { _ = await model.action("groups.retry", room: id, params: ["task_id": action["task_id"]]) } }
-            } message: { Text("The result of the previous execution is uncertain. A new attempt can repeat its actions.") }
+            } message: { Text("The last attempt may have finished some of its work. Trying again can repeat it.") }
             .safeAreaInset(edge: .bottom) {
                 HStack {
-                    TextField("An idea to share…", text: Binding(get: { model.data.drafts[id] ?? "" }, set: { model.data.drafts[id] = $0 }), axis: .vertical).lineLimit(1...5)
+                    TextField("Message the group…", text: Binding(get: { model.data.drafts[id] ?? "" }, set: { model.data.drafts[id] = $0 }), axis: .vertical).lineLimit(1...5)
                     Button(model.data.pending[id] == nil ? "Send" : "Try again") {
                         Task { await model.send(id, text: model.data.drafts[id] ?? "") }
                     }.disabled(model.busy || ((model.data.drafts[id] ?? "").isEmpty && model.data.pending[id] == nil))

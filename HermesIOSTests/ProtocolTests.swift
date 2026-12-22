@@ -164,7 +164,7 @@ final class ProtocolTests: XCTestCase {
             XCTFail("Missing audio must fail explicitly")
         } catch let error as RPCFailure {
             XCTAssertEqual(error.code, 404)
-            XCTAssertTrue(error.localizedDescription.contains("transcription from your iPhone"))
+            XCTAssertTrue(error.localizedDescription.contains("transcribe audio from your iPhone"))
         }
         let unauthorized = NativeVoiceAPI { _, _, _ in throw RPCFailure("Reconnectez-vous", code: 401) }
         do {

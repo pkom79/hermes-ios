@@ -44,7 +44,7 @@ struct CredentialsSettingsView: View {
     private var eleven: AccountsCredential? { store.rows["ELEVENLABS_API_KEY"] }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Find a key")
             if app.demo { AccountsDemoNotice() }
             AccountsScopeSection(app: app, profile: $scope, note: Accounts.scopeNote(profileTitle))
@@ -64,25 +64,25 @@ struct CredentialsSettingsView: View {
                             detail: "\(providerRows.filter(\.isSet).count) keys configured · Accounts, keys and endpoints")
                     }
                 } header: { Text("LLM providers") }
-                credentialSection("Tools and search", rows(["tool"]), empty: "Nothing configured in this category at the moment.")
+                credentialSection("Tools and search", rows(["tool"]), empty: "Nothing set up here yet.")
                 credentialSection("Server settings", rows(["setting", "messaging"]), empty: nil)
                 Section {
                     NavigationLink { MessagingSettingsView(app: app, profile: scope) } label: {
                         row(symbol: "bubble.left.and.text.bubble.right", title: "Messaging",
-                            detail: "Telegram's chips, Discord, Slack… manage with their platform")
+                            detail: "Telegram, Discord and Slack tokens")
                     }
                 }
                 Section {
                     ForEach(rows(["custom"])) { credentialLink($0) }
-                    Button { adding = true } label: { Label("Add Custom Key", systemImage: "plus") }
+                    Button { adding = true } label: { Label("Add a custom key", systemImage: "plus") }
                         .disabled(app.demo)
-                } header: { Text("Custom Keys") } footer: {
-                    Text("Arbitrary environment variables that Hermes does not recognize. Use them for skills, MCP servers or your own tools.")
+                } header: { Text("Custom keys") } footer: {
+                    Text("Extra variables for skills, MCP servers or your own tools.")
                 }
                 if !otherRows.isEmpty { credentialSection("Other", otherRows, empty: nil) }
                 Section {
-                    Toggle("Show Advanced Options", isOn: $showAdvanced)
-                } footer: { Text("Changes are saved immediately. Active sessions automatically recover the new keys.") }
+                    Toggle("Show advanced options", isOn: $showAdvanced)
+                } footer: { Text("Saved at once. Open chats pick up new keys by themselves.") }
             }
         }.modernList().navigationTitle("Keys and credentials").navigationBarTitleDisplayMode(.inline)
             .task(id: scope) { await reload() }
@@ -104,10 +104,10 @@ struct CredentialsSettingsView: View {
                             .frame(width: 36, height: 36).background(AppTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
                         VStack(alignment: .leading, spacing: 3) {
                             Text("ElevenLabs").font(.headline)
-                            AccountsStatusLabel(set: eleven?.isSet == true, text: eleven?.status ?? "Undefined")
+                            AccountsStatusLabel(set: eleven?.isSet == true, text: eleven?.status ?? "Not set")
                         }
                     }
-                    Text("Enables the voice ElevenLabs streaming (synthesis) and the transcription in real time Scribe. The key remains on your Hermes server.")
+                    Text("For ElevenLabs voices and live Scribe transcription. The key stays on your Hermes server.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.padding(.vertical, 6)
             }.accessibilityIdentifier("credential-elevenlabs")
@@ -119,12 +119,12 @@ struct CredentialsSettingsView: View {
             ForEach(voiceRows) { credentialLink($0) }
         } header: { Text("Voice and audio") } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Voice Synthesis: \(providerName(ttsProvider, fallback: "default")) · Transcript: \(providerName(sttProvider, fallback: "auto-detect"))")
+                Text("Voice: \(providerName(ttsProvider, fallback: "default")) · Transcription: \(providerName(sttProvider, fallback: "automatic"))")
                 if let voiceNotice { Text(voiceNotice).foregroundStyle(AppTheme.accent) }
-                Text("OpenAI and xAI share the key of their model provider.")
+                Text("OpenAI and xAI use the same key as their models.")
             }
         }
-        .appConfirm("Use ElevenLabs for the voice of \(profileTitle)?", isPresented: $offerVoice) {
+        .appConfirm("Use ElevenLabs for \(profileTitle)’s voice?", isPresented: $offerVoice) {
             ForEach(Array(elevenFollowUp.actions.enumerated()), id: \.offset) { _, action in
                 Button(action.label) {
                     Task {
@@ -143,14 +143,14 @@ struct CredentialsSettingsView: View {
         let tools = store.tools
         let refresh: @MainActor () async -> Void = { await loadVoiceConfig() }
         return AccountsFollowUp(
-            title: "Make ElevenLabs the voice of \(profileTitle)?",
-            message: "Hermes will use ElevenLabs to read his answers. You can also entrust him with the transcription (Scribe). This choice is recorded in the configuration of this agent.",
+            title: "Use ElevenLabs for \(profileTitle)’s voice?",
+            message: "Hermes reads replies with ElevenLabs. It can also transcribe your voice with Scribe.",
             actions: [
                 .init(label: "Voice", done: "ElevenLabs is now the voice of this agent.") {
                     _ = try await tools.request("/api/config", method: "PUT", body: ["config": ["tts": ["provider": "elevenlabs"]]])
                     await refresh()
                 },
-                .init(label: "Voice and transcription", done: "ElevenLabs now manages voice and transcription.") {
+                .init(label: "Voice and transcription", done: "ElevenLabs now handles voice and transcription.") {
                     _ = try await tools.request("/api/config", method: "PUT",
                         body: ["config": ["tts": ["provider": "elevenlabs"], "stt": ["provider": "elevenlabs"]]])
                     await refresh()
@@ -223,21 +223,21 @@ private struct AccountsCustomKeySheet: View {
     private var valid: Bool { Accounts.validEnvName(name) }
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 Section {
-                    TextField("p. ex. MY_SERVICE_API_KEY", text: $name).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    TextField("For example MY_SERVICE_API_KEY", text: $name).textInputAutocapitalization(.characters).autocorrectionDisabled()
                         .font(.body.monospaced())
                 } header: { Text("Variable name") } footer: {
                     if !name.isEmpty && !valid {
-                        Text("Use only letters, numbers and emphasis strokes (must start with a letter or emphasis stroke).")
+                        Text("Use letters, numbers and underscores. Start with a letter or an underscore.")
                             .foregroundStyle(AppTheme.accent)
                     }
                 }
                 Section {
                     SecureField("Value", text: $value).textInputAutocapitalization(.never).autocorrectionDisabled()
-                } footer: { Text("Saved in .env of \(profileTitle) on the server, never on this iPhone.") }
+                } footer: { Text("Saved on your Hermes server for \(profileTitle), never on this iPhone.") }
                 ToolFeedback(tools: store.tools)
-            }.modernList().navigationTitle("Custom Key").navigationBarTitleDisplayMode(.inline)
+            }.modernList().navigationTitle("Custom key").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     AppToolbarItem(placement: .cancellationAction) { Button("Cancel") { value = ""; dismiss() } }
                     AppToolbarItem(placement: .confirmationAction) {

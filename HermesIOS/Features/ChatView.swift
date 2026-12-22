@@ -31,7 +31,8 @@ struct ChatView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 ChatHeaderContainer(model: model, compress: { compressing = true }, newChat: { model.newChat(); focused = false },
-                                    switchAgent: { present(.agents) }, history: { present(.history) }, menu: { present(.menu) })
+                                    switchAgent: { present(.agents) }, history: { present(.history) })
+                ConnectionBanner(model: model)
                 ChatTranscriptView(model: model, pinnedToBottom: $pinnedToBottom, bottomVisible: $bottomVisible,
                                    toolsExpanded: $toolsExpanded, suggest: { model.draft = $0; focused = true })
             }
@@ -51,12 +52,7 @@ struct ChatView: View {
                         willSend: { pinnedToBottom = true; focused = false; attachOpen = false })
                     if !focused && !attachOpen {
                         Divider()
-                        HStack(spacing: 0) {
-                            destination("Chat", "bubble.left", nil)
-                            destination("History", "clock.arrow.circlepath", .history)
-                            destination("Agents", "person.2", .agents)
-                            destination("Tools", "square.grid.2x2", .menu)
-                        }.padding(.top, 4)
+                        ChatTabs(model: model, write: { focused = true }, present: present)
                     }
                 }.background(AppTheme.background)
             }
@@ -75,13 +71,13 @@ struct ChatView: View {
                 .overlay { NoticeDialog(model: model) }
                 .sheetChrome()
             }
-            .appConfirm("Summarize the context of this conversation?", isPresented: $compressing) {
+            .appConfirm("Summarize this chat?", isPresented: $compressing) {
                 Button("Summarize with Hermes") { Task { await model.compactConversation() } }
-            } message: { Text("Hermes keeps the full history and uses a shorter summary for future replies.") }
+            } message: { Text("The full chat stays in History. Hermes works from a shorter summary in its next replies.") }
             .sheet(isPresented: Binding(get: { model.commandOutput != nil }, set: { if !$0 { model.commandOutput = nil } })) {
                 NavigationStack {
                     ScrollView { MarkdownText(text: model.commandOutput ?? "").textSelection(.enabled).padding(24).frame(maxWidth: .infinity, alignment: .leading) }
-                        .background(AppTheme.background).navigationTitle("Hermes' response").navigationBarTitleDisplayMode(.inline)
+                        .background(AppTheme.background).navigationTitle("Command result").navigationBarTitleDisplayMode(.inline)
                         .toolbar { AppToolbarItem(placement: .confirmationAction) { AppCloseButton { model.commandOutput = nil } } }
                 }.presentationBackground(AppTheme.background).presentationCornerRadius(30).presentationDragIndicator(.visible)
             }
@@ -99,7 +95,7 @@ struct ChatView: View {
                             let access = url.startAccessingSecurityScopedResource()
                             defer { if access { url.stopAccessingSecurityScopedResource() } }
                             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                            guard size <= DraftAttachment.maximumBytes else { throw RPCFailure("Choose a maximum 10 MB file.") }
+                            guard size <= DraftAttachment.maximumBytes else { throw RPCFailure("Choose a file of 10 MB or less.") }
                             let data = try await Task.detached { try Data(contentsOf: url) }.value
                             try await model.addAttachment(data: data, name: url.lastPathComponent, mimeType: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream", context: context)
                         }
@@ -115,7 +111,7 @@ struct ChatView: View {
                     defer { model.importingAttachments = false; photos = [] }
                     do {
                         for item in items {
-                            guard let data = try await item.loadTransferable(type: Data.self) else { throw RPCFailure("This photo is not available.") }
+                            guard let data = try await item.loadTransferable(type: Data.self) else { throw RPCFailure("This photo isn’t available. If it’s in iCloud, open it in Photos first.") }
                             let jpeg = try await Task.detached { try PhotoAttachment.jpeg(data) }.value
                             try await model.addAttachment(data: jpeg, name: "Photo-\(UUID().uuidString.prefix(8)).jpg", mimeType: "image/jpeg", context: context)
                         }
@@ -123,6 +119,10 @@ struct ChatView: View {
                     catch { model.chatError = error.localizedDescription }
                 }
             }
+            // Agent states stay current while the app is open, never in the background.
+            .task(id: model.state == .connected) { if model.state == .connected { await model.watchBoard(fast: false) } }
+            // One sheet at a time: the sign-in form opens once this one is gone.
+            .onChange(of: model.signInRequest) { _, request in if request != nil { sheet = nil } }
             .onChange(of: model.selected?.storedID) { _, _ in pinnedToBottom = true; toolsExpanded = false }
             .task(id: model.pendingVoiceLaunch) {
                 guard model.pendingVoiceLaunch else { return }
@@ -169,20 +169,6 @@ struct ChatView: View {
             } catch is CancellationError { }
             catch { model.chatError = error.localizedDescription }
         }
-    }
-
-    private func destination(_ title: String, _ icon: String, _ page: ChatSheet?) -> some View {
-        Button {
-            Haptics.select()
-            if let page { present(page) } else { focused = true }
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.body)
-                Text(title).font(.caption2.weight(.medium))
-            }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-        }.foregroundStyle(page == nil ? AppTheme.accent : .secondary)
-            .accessibilityAddTraits(page == nil ? .isSelected : [])
-            .accessibilityIdentifier(page == .history ? "quick-history" : "workspace-" + title.lowercased())
     }
 
     private func present(_ page: ChatSheet) {

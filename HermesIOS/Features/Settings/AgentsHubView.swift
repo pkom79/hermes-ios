@@ -20,8 +20,8 @@ struct AgentsHubView: View {
     private var canAct: Bool { app.demo || app.state == .connected }
 
     var body: some View {
-        List {
-            AppSearchSection(text: $search, prompt: "Search profiles…")
+        AppList {
+            AppSearchSection(text: $search, prompt: "Search agents")
             Section {
                 ForEach(agents) { agent in
                     NavigationLink { AgentSettingsView(app: app, profile: agent.name) } label: { agentRow(agent) }
@@ -42,25 +42,25 @@ struct AgentsHubView: View {
                 if app.profiles.isEmpty && !app.demo && app.state != .offline {
                     SkeletonRows(count: 3)
                 } else if app.profiles.isEmpty {
-                    Text(app.demo ? "Connect your Hermes to manage your agents." : "No profile yet.").font(.subheadline).foregroundStyle(.secondary)
+                    Text(app.demo ? "Connect to Hermes to manage your agents." : "No agents yet.").font(.subheadline).foregroundStyle(.secondary)
                 }
             } header: {
                 HStack {
                     Label(app.activeConnection?.name ?? (app.demo ? "Preview" : "Hermes"), systemImage: "server.rack")
                     Spacer()
-                    Text("\(app.profiles.count) \(app.profiles.count == 1 ? "profil" : "profils")")
+                    Text("\(app.profiles.count) \(app.profiles.count == 1 ? "agent" : "agents")")
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if !app.demo && app.state != .connected { ConnectionIndicator(model: app) }
                     if let error { Text(error).foregroundStyle(AppTheme.accent) }
-                    Text("Each agent is a Hermes profile: his personality, model, keys and channels belong to him.")
+                    Text("Each agent has its own personality, model, keys and channels.")
                 }.font(.footnote)
             }
             Section {
                 Button { creating = true } label: { Label("New agent", systemImage: "plus") }.disabled(app.demo || app.state != .connected)
             }
-        }.modernList().navigationTitle("Manage my agents").navigationBarTitleDisplayMode(.inline)
+        }.modernList().navigationTitle("Manage agents").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 AppToolbarItem(placement: .primaryAction) {
                     Button { creating = true } label: { Image(systemName: "plus") }.accessibilityLabel("New agent")
@@ -70,12 +70,12 @@ struct AgentsHubView: View {
             .task { await refresh() }
             .refreshable { await refresh() }
             .sheet(isPresented: $creating) { AccountsAgentCreator(app: app) }
-            .appConfirm("Delete permanently \(deleting?.title ?? "") ?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            .appConfirm("Delete \(deleting?.title ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 Button("Delete agent and its data", role: .destructive) {
                     guard let agent = deleting, agent.name != "default" else { return }; deleting = nil
                     Task { do { try await app.deleteBot(agent.name) } catch { self.error = error.localizedDescription } }
                 }
-            } message: { Text("Hermes will remove this profile, its history, skills, keys and configuration on the server.") }
+            } message: { Text("This removes the agent and its history, skills, keys and settings from the server. It can’t be undone.") }
     }
 
     private func agentRow(_ agent: AgentProfile) -> some View {
@@ -138,7 +138,7 @@ struct AgentIdentityView: View {
     private var isCurrent: Bool { app.profile == name }
 
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 HStack(spacing: 14) {
                     AgentAvatar(name: name, size: 52)
@@ -155,9 +155,9 @@ struct AgentIdentityView: View {
             Section {
                 TextField("Display name", text: $title)
                 Toggle("Pin this agent", isOn: $pinned)
-                Toggle("Hide Agent Lists", isOn: $hidden)
-            } header: { Text("In Bot Mode") } footer: {
-                Text("Choose Show hidden agents in the menu to see this agent again.").font(.footnote)
+                Toggle("Hide in agent lists", isOn: $hidden)
+            } header: { Text("In Hermes PK") } footer: {
+                Text("To see it again, turn on Show hidden agents in Tools.").font(.footnote)
             }
             if let error { Section { Text(error).foregroundStyle(AppTheme.accent) } }
             if saved { Section { Label("Saved", systemImage: "checkmark.circle").foregroundStyle(.green) } }
@@ -166,10 +166,10 @@ struct AgentIdentityView: View {
                     Button("Rename…") { newName = name; renaming = true }.disabled(busy || app.demo || isCurrent)
                     Button("Delete this agent", role: .destructive) { deleting = true }.disabled(busy || app.demo)
                 } footer: {
-                    if isCurrent { Text("Open another agent to rename this one: his conversation is underway.").font(.footnote) }
+                    if isCurrent { Text("This agent’s chat is open. Open another agent first, then rename this one.").font(.footnote) }
                 }
             } else {
-                Section { } footer: { Text("Hermes is the main profile of this server. It cannot be renamed or deleted.").font(.footnote) }
+                Section { } footer: { Text("This is the server’s main agent. It can’t be renamed or deleted.").font(.footnote) }
             }
         }.modernList().navigationTitle("Identity").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -185,8 +185,8 @@ struct AgentIdentityView: View {
                 TextField("New name", text: $newName).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Rename") { Task { await rename() } }
                 Button("Cancel", role: .cancel) { }
-            } message: { Text("Tiny letters, numbers, dashes and underscores. Hermes stops and then renames the profile and its channels.") }
-            .appConfirm("Definitely remove this agent?", isPresented: $deleting) {
+            } message: { Text("Use lowercase letters, numbers, dashes and underscores. The agent stops while Hermes renames it and its channels.") }
+            .appConfirm("Delete this agent?", isPresented: $deleting) {
                 Button("Delete agent and its data", role: .destructive) {
                     busy = true
                     Task {
@@ -194,7 +194,7 @@ struct AgentIdentityView: View {
                         busy = false
                     }
                 }
-            } message: { Text("Hermes will remove this profile, its history, skills, keys and configuration on the server.") }
+            } message: { Text("This removes the agent and its history, skills, keys and settings from the server. It can’t be undone.") }
     }
 
     private func save() async {
@@ -209,7 +209,7 @@ struct AgentIdentityView: View {
     private func rename() async {
         let target = newName.trimmingCharacters(in: .whitespaces).lowercased()
         guard target != name else { return }
-        guard Accounts.validProfileName(target) else { error = "Tiny letters, numbers, dashes and underscores. Must start with a letter or a number."; return }
+        guard Accounts.validProfileName(target) else { error = "Use lowercase letters, numbers, dashes and underscores. Start with a letter or a number."; return }
         busy = true; error = nil
         defer { busy = false }
         do {
@@ -252,28 +252,28 @@ private struct AccountsAgentCreator: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 Section {
-                    TextField("Profile name (e.g. researcher)", text: $name).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("His role, in a few words", text: $detail, axis: .vertical).lineLimit(2...4)
+                    TextField("Name (for example researcher)", text: $name).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Its role, in a few words", text: $detail, axis: .vertical).lineLimit(2...4)
                 } header: { Text("Identity") } footer: {
-                    Text(!name.isEmpty && !validName ? "Tiny letters, numbers, dashes and underscores, unique on this server. Must start with a letter or a number." : "This profile will be available in all your Hermes interfaces.").font(.footnote)
+                    Text(!name.isEmpty && !validName ? "Use lowercase letters, numbers, dashes and underscores. Start with a letter or a number." : "The new agent appears in every Hermes app you use.").font(.footnote)
                         .foregroundStyle(!name.isEmpty && !validName ? AppTheme.accent : .secondary)
                 }
                 Section {
                     AppPicker(title: "Configuration", selection: $clone,
-                              options: [(value: "", label: "New profile")] + app.profiles.map { (value: $0.name, label: "Copy \($0.title)") })
+                              options: [(value: "", label: "Blank agent")] + app.profiles.map { (value: $0.name, label: "Copy \($0.title)") })
                     if clone.isEmpty {
-                        Toggle("Without integrated skills", isOn: $noSkills)
+                        Toggle("Without built-in skills", isOn: $noSkills)
                     } else {
-                        Toggle("Copy everything (memory, sessions, status)", isOn: $cloneAll)
-                        Toggle("Copy also the mail channels", isOn: $cloneChannels)
+                        Toggle("Copy everything (memory, chats, state)", isOn: $cloneAll)
+                        Toggle("Also copy messaging channels", isOn: $cloneChannels)
                     }
                 } header: { Text("Starting point") } footer: {
                     Text(clone.isEmpty
-                         ? "A blank profile with built-in skills, server login identifiers and default model."
-                         : cloneChannels ? "Attention: two agents cannot share the same bot. Disable the channel on either one of the two."
-                         : "Copy configuration, keys, SOUL.md and skills. Mail bots are not copied.")
+                         ? "A blank agent with the built-in skills, the server’s accounts and the default model."
+                         : cloneChannels ? "Two agents can’t share the same bot. Turn the channel off on one of them."
+                         : "Copies settings, keys, personality and skills. Messaging bots aren’t copied.")
                 }
                 Section {
                     AppPicker(title: "Provider", selection: $provider,
@@ -283,10 +283,10 @@ private struct AccountsAgentCreator: View {
                         AppPicker(title: "Model", selection: $model,
                                   options: (providerModels.contains(model) ? [] : [(value: model, label: model.isEmpty ? "Choose" : model)]) + providerModels.map { (value: $0, label: $0) })
                     }
-                } header: { Text("Model") } footer: { Text("Choose Inherit to use the model from the original profile or server.").font(.footnote) }
+                } header: { Text("Model") } footer: { Text("Inherit uses the model of the copied agent or the server.").font(.footnote) }
                 Section { TextEditor(text: $soul).frame(minHeight: 140) } header: { Text("Personality · SOUL.md") } footer: { Text("Leave blank to keep the copied or default personality.").font(.footnote) }
                 if let error { Section { Text(error).foregroundStyle(AppTheme.accent) } }
-            }.modernList().navigationTitle("A new agent").navigationBarTitleDisplayMode(.inline)
+            }.modernList().navigationTitle("New agent").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     AppToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
                     AppToolbarItem(placement: .confirmationAction) {

@@ -9,8 +9,8 @@ struct SkeletonRows: View {
     /// Rounded surface cards, as the conversation list draws its rows.
     var card = false
 
-    private static let titles = ["A title of conversation", "An idea to continue", "Morning briefing", "One project in progress", "An open question", "A quick note"]
-    private static let details = ["An overview of the last message received", "A few words of context", "The continuation of the exchange with your agent", "A detail to be taken up later"]
+    private static let titles = ["A chat title", "An idea to continue", "Morning briefing", "One project in progress", "An open question", "A quick note"]
+    private static let details = ["A preview of the last message received", "A few words of context", "The continuation of the exchange with your agent", "A detail to be taken up later"]
 
     var body: some View {
         ForEach(0..<count, id: \.self) { index in
@@ -49,7 +49,7 @@ struct SkeletonBubbles: View {
         }.padding(.horizontal, 24).padding(.top, 12)
             .frame(maxWidth: 750).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .redacted(reason: .placeholder).shimmering()
-            .accessibilityElement(children: .ignore).accessibilityLabel("Loading conversation")
+            .accessibilityElement(children: .ignore).accessibilityLabel("Loading chat")
     }
 }
 

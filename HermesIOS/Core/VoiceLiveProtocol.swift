@@ -188,10 +188,10 @@ struct VoiceLiveProgress {
 
     private static func description(_ tool: String) -> String? {
         switch tool {
-        case "web_search": "I'm looking for information on the web."
-        case "web_extract", "browse": "I'm looking at the information on the web."
-        case "read_file": "I'm looking at the necessary files."
-        case "write_file", "patch": "File modification is underway."
+        case "web_search": "I'm searching the web."
+        case "web_extract", "browse": "I'm reading a web page."
+        case "read_file": "I'm reading the files."
+        case "write_file", "patch": "I'm editing a file."
         case "terminal": "I'm running a command."
         default: nil
         }
@@ -213,7 +213,7 @@ struct VoiceLiveReceipts {
     mutating func receive(_ event: JSONValue) {
         let id = event["client_event_id"].string
         if event["type"].string == "error" {
-            failure = "GPT-Live did not confirm the transmission. Hermes' response remains available in the chat."
+            failure = "GPT-Live didn’t confirm the reply. You can read it in the chat."
         } else if let item = pending[id], event["type"].string == item.expected {
             pending.removeValue(forKey: id)
         }
@@ -221,7 +221,7 @@ struct VoiceLiveReceipts {
     func check(now: Double) throws {
         if let failure { throw RPCFailure(failure) }
         if pending.values.contains(where: { now - $0.sentAt >= 30 }) {
-            throw RPCFailure("GPT-Live no longer confirms the receipt of the answers. Find Hermes' answer in the chat.")
+            throw RPCFailure("GPT-Live stopped responding. Read the reply in the chat.")
         }
     }
 }

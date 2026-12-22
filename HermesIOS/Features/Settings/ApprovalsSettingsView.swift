@@ -9,7 +9,7 @@ struct ApprovalsSettingsView: View {
     }
 
     var body: some View {
-        List {
+        AppList {
             Section {
                 HStack(spacing: 12) {
                     AgentAvatar(name: store.profile, size: 38)
@@ -19,11 +19,11 @@ struct ApprovalsSettingsView: View {
                     }
                 }.padding(.vertical, 5).accessibilityElement(children: .combine)
             } footer: {
-                Text("Registered policy for this agent. Session exceptions and server protections remain managed by Hermes.")
+                Text("When this agent must ask you. Hermes keeps its own protections on top of this.")
             }
             SettingsFeedback(store: store)
             if store.loaded {
-                Section("Your agreement") {
+                Section("When to ask") {
                     if store.fields["approvals.mode"] != nil {
                         NavigationLink { ApprovalModeView(store: store) } label: {
                             VStack(alignment: .leading, spacing: 5) {
@@ -41,15 +41,15 @@ struct ApprovalsSettingsView: View {
                 if !advanced.isEmpty {
                     Section {
                         NavigationLink {
-                            List {
-                                Section { Text("The same Hermes settings, to adjust the rules and special cases of \(store.title).").font(.subheadline).foregroundStyle(.secondary) }
+                            AppList {
+                                Section { Text("Rules and special cases for \(store.title).").font(.subheadline).foregroundStyle(.secondary) }
                                 SettingsFeedback(store: store)
                                 Section { ConfigFieldRows(store: store, keys: advanced) }
                             }.modernList().navigationTitle("Advanced settings").navigationBarTitleDisplayMode(.inline)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Label("Advanced settings", systemImage: "slider.horizontal.3").font(.subheadline.weight(.medium))
-                                Text("Permanent rules and other automations").font(.caption).foregroundStyle(.secondary)
+                                Text("Rules and special cases").font(.caption).foregroundStyle(.secondary)
                             }.padding(.vertical, 4)
                         }.accessibilityIdentifier("configuration-advanced")
                     }
@@ -63,9 +63,9 @@ struct ApprovalsSettingsView: View {
 // These describe the native approval modes, not a client-side permission system.
 func approvalEffect(_ value: String) -> String? {
     switch value {
-    case "manual": "Hermes asks you before actions that require authorization."
-    case "smart": "Hermes evaluates sensitive actions and asks you when an agreement is needed."
-    case "off": "Hermes executes the actions without request for agreement. The rules of server ban remain applicable."
+    case "manual": "Hermes asks you before risky actions."
+    case "smart": "Hermes checks risky actions itself and asks you when it isn’t sure."
+    case "off": "Hermes never asks. Only the commands your server always blocks stay blocked."
     default: nil
     }
 }
@@ -80,7 +80,7 @@ private struct ApprovalModeView: View {
         return declared.isEmpty ? ["manual", "smart", "off"] : declared
     }
     var body: some View {
-        Form {
+        AppForm {
             Section { Label(store.title, systemImage: "person.crop.circle").font(.subheadline).foregroundStyle(.secondary) }
             Section {
                 ForEach(options, id: \.self) { option in
@@ -97,7 +97,7 @@ private struct ApprovalModeView: View {
                     }.buttonStyle(.plain).accessibilityAddTraits(selection == option ? .isSelected : [])
                         .accessibilityIdentifier("approval-mode-" + option)
                 }
-                if !selection.isEmpty && !options.contains(selection) { Text("Present value: \(selection)").font(.caption).foregroundStyle(.secondary) }
+                if !selection.isEmpty && !options.contains(selection) { Text("Current value: \(selection)").font(.caption).foregroundStyle(.secondary) }
             }
             SettingsFeedback(store: store)
             Button("Save") { confirm = true }
