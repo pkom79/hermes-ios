@@ -39,7 +39,7 @@ struct NotificationsView: View {
                 Text("A preview adds the chat’s name and the first words of a reply. Approvals always show the command. Everything is encrypted, so only this iPhone can read it.")
             }
             Section {
-                Button("Try again") { Task { await push.configure(connections) } }
+                Button("Check again") { Task { await push.configure(connections) } }
                 Button("iPhone notification settings") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
