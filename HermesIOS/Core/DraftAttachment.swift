@@ -1,6 +1,6 @@
 import Foundation
 
-struct DraftAttachment: Codable, Identifiable, Sendable {
+struct DraftAttachment: Codable, Identifiable, Equatable, Sendable {
     var id = UUID()
     var name: String
     var mimeType: String

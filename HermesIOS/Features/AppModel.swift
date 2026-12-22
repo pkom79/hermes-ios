@@ -20,12 +20,17 @@ struct CachedWorkspace: Codable, Sendable {
     var imageCleanup: [String: [String]]?
     var activity: ConversationActivity?
     var botConversations: [String: Conversation]?
+    /// The agent on screen, also when no chat is open.
+    var profile: String?
+    var sides: SideChats?
+    /// Chats with messages written offline for the next connection.
+    var waiting: Set<String>?
     /// True when an older single-file cache carried its chats inline: they are rewritten as chat files.
     var migratedChats = false
     static let chatLimit = 30
 
     private enum CodingKeys: String, CodingKey {
-        case profiles, sessions, historyIndex, chats, chatIndex, drafts, selected, attachments, imageCleanup, activity, botConversations
+        case profiles, sessions, historyIndex, chats, chatIndex, drafts, selected, attachments, imageCleanup, activity, botConversations, profile, sides, waiting
     }
     init() {}
     // Display cache: a field that no longer decodes costs that field, never the whole workspace.
@@ -42,6 +47,9 @@ struct CachedWorkspace: Codable, Sendable {
         imageCleanup = try? c.decodeIfPresent([String: [String]].self, forKey: .imageCleanup)
         activity = try? c.decodeIfPresent(ConversationActivity.self, forKey: .activity)
         botConversations = try? c.decodeIfPresent([String: Conversation].self, forKey: .botConversations)
+        profile = try? c.decodeIfPresent(String.self, forKey: .profile)
+        sides = try? c.decodeIfPresent(SideChats.self, forKey: .sides)
+        waiting = try? c.decodeIfPresent(Set<String>.self, forKey: .waiting)
         if !chats.isEmpty {
             migratedChats = true
             for key in chats.keys where chatIndex[key] == nil { chatIndex[key] = .distantPast }
@@ -54,8 +62,12 @@ struct CachedWorkspace: Codable, Sendable {
         try c.encode(drafts, forKey: .drafts); try c.encodeIfPresent(selected, forKey: .selected)
         try c.encodeIfPresent(attachments, forKey: .attachments); try c.encodeIfPresent(imageCleanup, forKey: .imageCleanup)
         try c.encodeIfPresent(activity, forKey: .activity); try c.encodeIfPresent(botConversations, forKey: .botConversations)
+        try c.encodeIfPresent(profile, forKey: .profile); try c.encodeIfPresent(sides, forKey: .sides); try c.encodeIfPresent(waiting, forKey: .waiting)
     }
 }
+
+/// Hermes said no before taking the message. The bubble already says why.
+struct RefusedMessage: Error {}
 
 @MainActor @Observable
 final class AppModel {
@@ -64,16 +76,26 @@ final class AppModel {
     var activeConnection: SavedConnection?
     var state: ConnectionState = .offline {
         didSet {
-            if state == .connected, oldValue != .connected { presence.reset() }
-            refreshPresence()
+            if state == .connected, oldValue != .connected { presence.reset(); problem = nil }
+            if state != .connected { quiet = false }
+            refreshPresence(); updateStatus()
         }
     }
+    /// Why Hermes is unreachable, once an attempt has failed.
+    var problem: ConnectionProblem? { didSet { updateStatus() } }
+    /// Hermes has left something unanswered for five seconds.
+    var quiet = false { didSet { if quiet != oldValue { updateStatus() } } }
+    /// What the interface shows. Interruptions of a couple of seconds never reach it.
+    private(set) var status = ConnectionStatus.connected
+    @ObservationIgnored private var statusTask: Task<Void, Never>?
+    /// The connection whose session ended, while its sign-in form is open.
+    var signInRequest: SavedConnection?
     var profiles: [AgentProfile] = []
     var botConversations: [String: Conversation] = [:]
     var sessions: [Conversation] = []
     var historyRevision = 0
     @ObservationIgnored private let historyRequests = HistoryRequests()
-    @ObservationIgnored private var historyIndex = ConversationIndex()
+    @ObservationIgnored var historyIndex = ConversationIndex()
     var profile = "default" {
         didSet { if !demo, oldValue != profile { sessions = historyIndex[profile]; routines = [] } }
     }
@@ -88,9 +110,32 @@ final class AppModel {
         didSet {
             let running = transcript.running
             if running != lastTurnRunning { lastTurnRunning = running; turnRunningChanged(running) }
+            let state: AgentBoard.State? = transcript.approval != nil || transcript.clarification != nil || transcript.credential != nil ? .needsYou : running ? .working : nil
+            if state != lastBoardState { lastBoardState = state; observeOpenChat(state) }
+            if stopRequested { continueStop() }
         }
     }
     @ObservationIgnored private var lastTurnRunning = false
+    @ObservationIgnored var lastBoardState: AgentBoard.State?
+    /// What every agent is doing. Read while the app is open, never in the background.
+    var board = AgentBoard()
+    @ObservationIgnored var boardTask: Task<Void, Never>?
+    @ObservationIgnored var listsReadAt = Date.distantPast
+    /// The agent whose chat is being opened, for progress on its row.
+    var openingProfile: String?
+    @ObservationIgnored var latestPick = UUID()
+    /// Stop was tapped and Hermes has not confirmed it yet.
+    var stopping = false
+    @ObservationIgnored var stopRequested = false
+    var sides = SideChats()
+    /// Latest conversations of each agent, for the board.
+    var recent: [String: [Conversation]] = [:]
+    var workspaceDrafts: [String: String] {
+        get { access(keyPath: \.workspaceDrafts); return workspace.drafts }
+        set { withMutation(keyPath: \.workspaceDrafts) { workspace.drafts = newValue } }
+    }
+    /// False once a server refused the richer listing.
+    @ObservationIgnored var listsPreviews = true
     var draft = ""
     var attachmentDrafts: [String: [DraftAttachment]] = [:]
     var attachments: [DraftAttachment] { attachmentDrafts[draftKey] ?? [] }
@@ -104,12 +149,12 @@ final class AppModel {
         }
     }
     var importingAttachments = false
-    @ObservationIgnored private var imageCleanup: [String: [String]] = [:]
+    @ObservationIgnored var imageCleanup: [String: [String]] = [:]
     var navigationRevision = UUID()
     var notice: String?
     var chatError: String?
     var toast: String?
-    private var conversationActivity = ConversationActivity()
+    var conversationActivity = ConversationActivity()
     @ObservationIgnored private var chatVisible = true
     private var ownershipConflictContext: String?
     var canContinueInNewChat: Bool { notice == RPCFailure.ownershipMessage && ownershipConflictContext == attachmentContext && !sending && !voiceActive }
@@ -126,7 +171,7 @@ final class AppModel {
     var hasBotProtocol = false
     var draftKey: String { selected.map { key($0.profile, $0.storedID) } ?? "draft-\(profile)" }
     var agent: AgentProfile? { profiles.first { $0.name == (selected?.profile ?? profile) } }
-    var canSend: Bool { (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty) && !importingAttachments && !voiceActive && (state == .connected || demo) && !opening && !sending && !transcript.running && (selected == nil || !(selected?.runtimeID.isEmpty ?? true) || demo) }
+    var canSend: Bool { (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty) && !importingAttachments && !voiceActive && (state == .connected || demo) && !opening && !sending && !transcript.running && transcript.lost == nil && openingProfile == nil && (selected == nil || !(selected?.runtimeID.isEmpty ?? true) || demo) }
 
     /// Push channel for spoken replies, fed straight from the socket (before UI batching).
     /// Only events of the selected runtime are delivered; the voice session owns the subscription.
@@ -141,13 +186,14 @@ final class AppModel {
     @ObservationIgnored var toolCache: [String: JSONValue] = [:] {
         didSet { if toolCache.count > 60 { toolCache = [:] } }
     }
-    @ObservationIgnored private let cache = LocalCache()
+    @ObservationIgnored let cache = LocalCache()
     @ObservationIgnored private var dirtyChats = Set<String>()
     @ObservationIgnored private var chatFingerprints: [String: Int] = [:]
     @ObservationIgnored private var saveAgain = false
     @ObservationIgnored private var heldOverflow = false
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var pathSignature: String?
+    @ObservationIgnored private var online = true
     @ObservationIgnored private var reconnectWaiting = false
     /// Methods whose contract has no `profile` param: the dispatcher rejects unknown keys (4000).
     private static let profilelessMethods: Set<String> = [
@@ -158,9 +204,9 @@ final class AppModel {
         "onboarding.record_failed_start", "onboarding.reset_setup_profile", "onboarding.state", "paste.collapse", "ping",
         "plugins.list", "reload.env", "reload.mcp", "tools.list", "tools.show", "toolsets.list"
     ]
-    @ObservationIgnored private var http: HermesHTTP?
-    @ObservationIgnored private var socket: HermesSocket?
-    @ObservationIgnored private var workspace = CachedWorkspace()
+    @ObservationIgnored var http: HermesHTTP?
+    @ObservationIgnored var socket: HermesSocket?
+    @ObservationIgnored var workspace = CachedWorkspace()
     private(set) var avatars: [String: UIImage] = [:]
     @ObservationIgnored private var avatarTask: Task<Void, Never>?
     @ObservationIgnored private var avatarRevision = UUID()
@@ -255,10 +301,10 @@ final class AppModel {
     @ObservationIgnored private var held = ReplayBuffer()
     @ObservationIgnored private var buffering = false
     @ObservationIgnored private var streamEvents: [JSONValue] = []
-    @ObservationIgnored private var selectionGeneration = UUID()
-    @ObservationIgnored private var hydratedSelection: UUID?
-    @ObservationIgnored private var connectionGeneration = UUID()
-    @ObservationIgnored private var foreground = true
+    @ObservationIgnored var selectionGeneration = UUID()
+    @ObservationIgnored var hydratedSelection: UUID?
+    @ObservationIgnored var connectionGeneration = UUID()
+    @ObservationIgnored var foreground = true
     @ObservationIgnored private lazy var presence = PresenceBeacon(client: { [weak self] in self?.http },
                                                                     installationID: { PushNotifications.shared.installationID })
     // MARK: Live Activities
@@ -280,6 +326,7 @@ final class AppModel {
     }
 
     private func turnRunningChanged(_ running: Bool) {
+        if !running { stopping = false; stopRequested = false }
         guard !demo else { return }
         if !running {
             LiveActivities.shared.finishReply(foreground: foreground)
@@ -323,7 +370,7 @@ final class AppModel {
     }
 
     /// The connection is wanted while the app is visible or a voice call is running.
-    private var connectionWanted: Bool { foreground || voiceActive }
+    var connectionWanted: Bool { foreground || voiceActive }
 
     func boot() async {
         guard !hasBooted else { return }
@@ -368,6 +415,7 @@ final class AppModel {
     private func networkChanged(usable: Bool, signature: String) {
         let previous = pathSignature
         pathSignature = usable ? signature : nil
+        online = usable
         guard usable, connectionWanted, !demo, http != nil, state != .signInRequired else { return }
         if state == .connected {
             // Same network, or a change while a send awaits its receipt: leave the channel alone.
@@ -425,6 +473,8 @@ final class AppModel {
             let result = try await probe.call("profiles.list")
             guard !result["profiles"].array.isEmpty else { probe.close(); throw RPCFailure("This server does not return any Hermes profiles.") }
             probe.close(); client.invalidate()
+            var connection = connection
+            if connection.mode != "token" { connection.username = username }
             connections.removeAll { $0.id == connection.id }
             connections.insert(connection, at: 0)
             try await cache.save(connections, key: "connections")
@@ -469,7 +519,10 @@ final class AppModel {
         let restoredChat = await loadChat(workspace.selected)
         guard generation == connectionGeneration else { return }
         selected = launchScreen == .workspace ? nil : restoredChat
-        profile = restoredChat?.profile ?? profiles.first?.name ?? "default"
+        // The agent chosen last, even when it was left on a new chat. A removed agent is reported by `refreshProfiles`.
+        profile = restoredChat?.profile ?? workspace.profile ?? profiles.first?.name ?? "default"
+        sides = restored.sides ?? SideChats(); sides.connectionLost()
+        board = AgentBoard(); recent = [:]; listsPreviews = true; problem = nil; openingProfile = nil; stopping = false; stopRequested = false
         sessions = historyIndex[profile]
         transcript = Transcript(messages: selected?.messages ?? [], lastSequence: selected?.lastSequence ?? 0)
         draft = workspace.drafts[draftKey] ?? ""
@@ -478,13 +531,13 @@ final class AppModel {
         startReconnect()
     }
 
-    private func startReconnect() {
+    func startReconnect() {
         guard connectionWanted, !demo, http != nil, reconnectTask == nil else { return }
         let generation = connectionGeneration
         reconnectTask = Task { [weak self] in
             var attempt = 0
             while let self, !Task.isCancelled, generation == self.connectionGeneration, self.connectionWanted {
-                self.state = .connecting
+                if self.state != .connecting { self.state = .connecting }
                 do {
                     guard let http = self.http else { return }
                     let channel = HermesSocket()
@@ -497,6 +550,11 @@ final class AppModel {
                         guard let self, let channel, self.socket === channel, generation == self.connectionGeneration else { return }
                         self.syncServerRequests()
                     }
+                    channel.onQuiet = { [weak self, weak channel] quiet in
+                        guard let self, let channel, self.socket === channel, generation == self.connectionGeneration else { return }
+                        self.quiet = quiet
+                    }
+                    channel.isBusy = { [weak self] in self?.transcript.running == true || self?.sending == true }
                     channel.onDisconnect = { [weak self, weak channel] error in
                         guard let self, let channel, self.socket === channel, generation == self.connectionGeneration else { return }
                         self.disconnected(error)
@@ -505,7 +563,8 @@ final class AppModel {
                     try await channel.open(http: http)
                     try Task.checkCancellation()
                     guard generation == self.connectionGeneration else { return }
-                    while let selected = self.selected {
+                    // An agent opened offline before its first chat has nothing to resume yet.
+                    while let selected = self.selected, !selected.storedID.isEmpty {
                         let selection = self.selectionGeneration
                         do { try await self.attach(selected, generation: selection) }
                         catch is CancellationError {
@@ -525,11 +584,14 @@ final class AppModel {
                     self.state = .connected
                     self.reconnectTask = nil
                     self.scheduleListRefresh(delay: 0)
+                    self.connectionReady()
                     return
                 } catch {
                     guard !Task.isCancelled, generation == self.connectionGeneration else { return }
                     self.socket?.close()
-                    if (error as? RPCFailure)?.code == 401 {
+                    let problem = ConnectionProblem.classify(error, online: self.online)
+                    self.problem = problem
+                    if problem == .signIn {
                         self.state = .signInRequired; self.notice = error.localizedDescription
                         self.reconnectTask = nil; return
                     }
@@ -537,7 +599,7 @@ final class AppModel {
                     if attempt >= 2 { self.state = .offline }
                     self.reconnectWaiting = true
                     defer { self.reconnectWaiting = false }
-                    do { try await Task.sleep(for: .seconds(min(pow(2, Double(attempt - 1)), 20) + Double.random(in: 0...0.4))) }
+                    do { try await Task.sleep(for: .seconds(problem.pause(attempt: attempt) + Double.random(in: 0...0.4))) }
                     catch { return }
                 }
             }
@@ -547,9 +609,8 @@ final class AppModel {
     private func disconnected(_ error: Error) {
         flushStream()
         state = .offline; opening = false
-        if sending {
-            for i in transcript.messages.indices where transcript.messages[i].delivery == .sending { transcript.messages[i].delivery = .uncertain }
-        }
+        sides.connectionLost(); stopping = false; stopRequested = false
+        for i in transcript.messages.indices where transcript.messages[i].delivery == .sending { transcript.messages[i].delivery = .uncertain }
         scheduleSave()
         startReconnect()
     }
@@ -579,11 +640,30 @@ final class AppModel {
         }
     }
 
-    private func suspendConnection() {
+    func suspendConnection() {
         reconnectTask?.cancel(); reconnectTask = nil
         refreshTask?.cancel(); refreshTask = nil
         flushStream()
         socket?.close(); state = .offline
+        sides.connectionLost(); stopping = false; stopRequested = false
+    }
+
+    /// Shows a problem only when it lasts. Good news, and anything that needs an action, shows at once.
+    private func updateStatus() {
+        let next: ConnectionStatus = switch state {
+        case .connected: quiet ? .checking : .connected
+        case .signInRequired: .problem(.signIn)
+        case .connecting, .offline: problem.map(ConnectionStatus.problem) ?? .connecting
+        }
+        statusTask?.cancel(); statusTask = nil
+        guard next != status else { return }
+        if status != .connected || next == .problem(.signIn) || next == .checking { status = next; return }
+        statusTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
+            guard let self else { return }
+            self.statusTask = nil
+            self.status = next
+        }
     }
 
     private func scheduleListRefresh(delay: Double = 0.7) {
@@ -616,7 +696,13 @@ final class AppModel {
         botConversations = Dictionary(canonical.map { ($0.profile, $0) }, uniquingKeysWith: { _, latest in latest })
         observeConversations(canonical, establishesBaseline: false)
         hasBotProtocol = result["bot_mode_protocol"].bool
-        if selected == nil, !profiles.contains(where: { $0.name == profile }), let first = profiles.first { profile = first.name }
+        board.keep(Set(profiles.map(\.name)))
+        if selected == nil, !profiles.contains(where: { $0.name == profile }), let first = profiles.first {
+            let missing = profile
+            saveCurrent()
+            profile = first.name; draft = workspace.drafts[draftKey] ?? ""
+            if missing != "default" { notice = "“\(missing)” is no longer on this server. You’re now with \(first.title)." }
+        }
         scheduleSave()
     }
 
@@ -626,9 +712,7 @@ final class AppModel {
         let generation = connectionGeneration
         let owner = profile
         let scope = "\(ObjectIdentifier(socket))|\(owner)"
-        let result = try await historyRequests.load(scope: scope) {
-            try await socket.call("session.list", ["profile": .string(owner), "limit": 100])
-        }
+        let result = try await historyRequests.load(scope: scope) { try await self.sessionList(owner, limit: 100, on: socket) }
         try Task.checkCancellation()
         guard generation == connectionGeneration, self.socket === socket, state == .connected else { throw CancellationError() }
         guard case .array = result["sessions"] else { throw RPCFailure("Hermes returned a list of invalid conversations.") }
@@ -649,53 +733,20 @@ final class AppModel {
         do { try await refreshSessions() } catch { notice = error.localizedDescription }
     }
 
-    func openBot(_ bot: AgentProfile) async {
-        guard !sending, !voiceActive else { return }
-        if demo { openDemoBot(bot); return }
-        guard !opening, let socket else { return }
-        let cached = await loadChat(bot.canonicalID.map { key(bot.name, $0) })
-        guard !opening, !sending, !voiceActive else { return }
-        saveCurrent()
-        opening = true
-        let generation = UUID(); selectionGeneration = generation
-        selected = cached ?? ChatSnapshot(storedID: bot.canonicalID ?? "", profile: bot.name, title: bot.title)
-        profile = bot.name
-        chatError = nil; conversationActivity.visit(profile: bot.name)
-        transcript = Transcript(messages: cached?.messages ?? [], lastSequence: cached?.lastSequence ?? 0)
-        draft = workspace.drafts[draftKey] ?? ""
-        defer { if generation == selectionGeneration { opening = false } }
-        do {
-            // Exact canonical registry lookup, including hidden sessions. Failure is never absence.
-            let result = try await socket.call("session.list", ["profile": .string(bot.name), "title": "Bot Chat", "include_hidden": true])
-            var canonical = result["sessions"].array.first
-            if canonical == nil, bot.canonicalID != nil { throw RPCFailure("The Bot Chat is temporarily unavailable. Try again in a moment.") }
-            if canonical == nil {
-                guard hasBotProtocol else { throw RPCFailure("Update Hermes to use the native Bot Mode.") }
-                let created = try await socket.call("session.create", ["close_on_disconnect": false, "profile": .string(bot.name), "title": "Bot Chat", "hidden": true, "follow_profile_config": true])
-                do {
-                    _ = try await socket.call("session.title", ["session_id": created["session_id"], "title": "Bot Chat"], sessionProfile: bot.name)
-                    canonical = ["id": created["stored_session_id"], "title": "Bot Chat"]
-                } catch {
-                    // A second client may have won the canonical-title race. Adopt only a proven winner.
-                    let lookup = try await socket.call("session.list", ["profile": .string(bot.name), "title": "Bot Chat", "include_hidden": true])
-                    guard let winner = lookup["sessions"].array.first else { throw error }
-                    canonical = winner
-                }
-            }
-            guard generation == selectionGeneration, let row = canonical else { return }
-            await openConversation(Conversation(row, profile: bot.name), title: bot.title)
-        } catch {
-            if generation == selectionGeneration {
-                selected?.runtimeID = ""
-                if foreground, !(error is CancellationError) { notice = error.localizedDescription }
-            }
-        }
-    }
-
     func openConversation(_ conversation: Conversation, title: String? = nil) async {
         guard !sending, !voiceActive else { return }
+        latestPick = UUID(); openingProfile = nil
+        do { try await show(conversation, title: title) }
+        catch { if foreground, !(error is CancellationError) { notice = error.localizedDescription } }
+    }
+
+    /// Puts a conversation on screen from its saved copy, then connects it. Throws only for the conversation still on screen.
+    func show(_ conversation: Conversation, title: String? = nil) async throws {
+        let pick = latestPick
         let cached = demo ? workspace.chats[key(conversation.profile, conversation.id)] : await loadChat(key(conversation.profile, conversation.id))
-        guard !sending, !voiceActive else { return }
+        guard !sending, !voiceActive, pick == latestPick else { return }
+        // Words typed before an agent's first chat existed follow it into that chat.
+        let carried = selected?.storedID.isEmpty == true && selected?.profile == conversation.profile ? draft : ""
         saveCurrent()
         let generation = UUID(); selectionGeneration = generation
         selected = cached ?? ChatSnapshot(storedID: conversation.id, profile: conversation.profile, title: title ?? conversation.title)
@@ -704,19 +755,17 @@ final class AppModel {
         chatError = nil; conversationActivity.visit(profile: conversation.profile)
         transcript = Transcript(messages: selected?.messages ?? [], lastSequence: selected?.lastSequence ?? 0)
         draft = workspace.drafts[draftKey] ?? ""
+        if draft.isEmpty { draft = carried }
         opening = true
         defer { if generation == selectionGeneration { opening = false; markCurrentConversationRead(); clearDeliveredForSelected() } }
         guard !demo, state == .connected, let selected else { return }
         do { try await attach(selected, generation: generation) }
         catch {
-            if generation == selectionGeneration {
-                self.selected?.runtimeID = ""; hydratedSelection = nil
-                if foreground, !(error is CancellationError) { notice = error.localizedDescription }
-            }
+            if generation == selectionGeneration { self.selected?.runtimeID = ""; hydratedSelection = nil; throw error }
         }
     }
 
-    private func attach(_ chat: ChatSnapshot, generation: UUID) async throws {
+    func attach(_ chat: ChatSnapshot, generation: UUID) async throws {
         guard let socket else { return }
         let connection = connectionGeneration
         func validate() throws {
@@ -727,7 +776,8 @@ final class AppModel {
         defer { if generation == selectionGeneration { buffering = false } }
         // The selected chat's transcript carries the authoritative replay watermark.
         let sequence = transcript.lastSequence
-        let canReplay = !chat.runtimeID.isEmpty && chat.epoch == socket.epoch && sequence > 0 && !transcript.messages.contains(where: { $0.delivery != .confirmed })
+        let unsettled = transcript.messages.filter { $0.attachments != nil && $0.delivery != .confirmed }.map(\.id)
+        let canReplay = !chat.runtimeID.isEmpty && chat.epoch == socket.epoch && sequence > 0 && !transcript.messages.contains(where: { [.sending, .uncertain].contains($0.delivery) || ($0.intent == .steer && $0.delivery == .confirmed) })
         let response = try await socket.call("session.resume", ["close_on_disconnect": false, "profile": .string(chat.profile), "session_id": .string(chat.storedID), "omit_messages": .bool(canReplay)])
         try validate()
         let runtime = response["session_id"].string
@@ -756,8 +806,11 @@ final class AppModel {
             let events = held.drain(replayed: fresh["events"].array, after: 0, session: runtime)
             transcript.recover(full, events: events, latestSequence: max(fresh["latest_seq"].int, events.map { $0["seq"].int }.max() ?? 0))
         }
+        for (task, text) in transcript.sideReplies { sides.answer(task, text: text) }
         syncServerRequests()
         hydratedSelection = generation
+        observeOpenChat(lastBoardState)
+        for id in unsettled { await releaseAttachments(of: id) }
         markCurrentConversationRead()
         scheduleSave()
     }
@@ -816,6 +869,7 @@ final class AppModel {
         if demo { await demoReply(); return }
         do { _ = try await submit(draft.trimmingCharacters(in: .whitespacesAndNewlines), consumeDraft: true) }
         catch is CancellationError { }
+        catch is RefusedMessage { }
         catch {
             if (error as? RPCFailure)?.sessionOwnedElsewhere == true || error.localizedDescription == RPCFailure.ownershipMessage { notice = error.localizedDescription }
             else { chatError = error.localizedDescription }
@@ -831,7 +885,7 @@ final class AppModel {
     }
 
     private func submit(_ input: String, consumeDraft: Bool, liveContext: String? = nil, voiceTurn: Bool = false, interrupted: Bool = false) async throws -> String {
-        guard !sending, !opening, !transcript.running, state == .connected, let socket else { throw RPCFailure("Wait until Hermes is ready to speak or send a message.") }
+        guard !sending, !opening, openingProfile == nil, transcript.lost == nil, !transcript.running, state == .connected, let socket else { throw RPCFailure("Wait until Hermes is ready to speak or send a message.") }
         let originalDraftKey = draftKey
         let generation = selectionGeneration
         let connection = connectionGeneration
@@ -936,7 +990,10 @@ final class AppModel {
         }
         let prompt = (refs + [text]).joined(separator: "\n\n")
         let display = text + (pending.isEmpty ? "" : "\n\n" + pending.map { "📎 " + $0.name }.joined(separator: "\n"))
-        let optimistic = ChatMessage(role: "user", text: display, delivery: .sending)
+        // The ID is chosen and saved before the first attempt. Every retry of this message reuses it.
+        var optimistic = ChatMessage(role: "user", text: display, delivery: .sending, submissionID: UUID().uuidString)
+        optimistic.createdAt = Date(); optimistic.prompt = prompt == display ? nil : prompt
+        optimistic.attachments = pending.isEmpty ? nil : pending
         transcript.messages.append(optimistic)
         if consumeDraft {
             draft = ""; workspace.drafts[draftKey] = ""; workspace.drafts[originalDraftKey] = ""
@@ -947,10 +1004,12 @@ final class AppModel {
         await persistNow()
         do {
             try validate()
-            _ = try await socket.call("prompt.submit", VoiceLiveProtocol.prompt(runtime: runtime, text: prompt, context: liveContext, voiceTurn: voiceTurn, interrupted: interrupted), sessionProfile: chat.profile)
+            var body = VoiceLiveProtocol.prompt(runtime: runtime, text: prompt, context: liveContext, voiceTurn: voiceTurn, interrupted: interrupted).object
+            body["submission_id"] = optimistic.submissionID.map(JSONValue.string)
+            let receipt = try await socket.call("prompt.submit", .object(body), sessionProfile: chat.profile)
             imageCleanup[runtime] = nil
             try validate()
-            if let i = transcript.messages.firstIndex(where: { $0.id == optimistic.id }) { transcript.messages[i].delivery = .confirmed }
+            transcript.accepted(id: optimistic.id, receipt: receipt)
         } catch {
             guard generation == selectionGeneration, connection == connectionGeneration, self.socket === socket else { throw CancellationError() }
             // A history refresh may already have confirmed this turn while its RPC
@@ -970,12 +1029,12 @@ final class AppModel {
                 throw RPCFailure(RPCFailure.ownershipMessage, code: refusal.code, reason: refusal.reason)
             }
             if delivery == .failed {
-                if consumeDraft { attachmentDrafts[draftKey] = pending; draft = input }
+                // The bubble keeps the text, its files and the reason, with Retry and Discard.
                 await persistNow()
-                throw RPCFailure("Hermes refused this message: \(error.localizedDescription)")
+                throw RefusedMessage()
             }
             // Keep the last known execution state. Resume will resolve receipt and
-            // running status from Hermes; never resubmit a prompt with an unknown outcome.
+            // running status from Hermes; the person decides whether to send it again.
             await persistNow()
             if self.socket === socket {
                 suspendConnection()
@@ -984,78 +1043,19 @@ final class AppModel {
             throw CancellationError()
 
         }
-        for item in pending { await cache.removeAttachment(item.id) }
+        await releaseAttachments(of: optimistic.id)
         await persistNow()
         return optimistic.id
     }
 
     var controlBusy = false
-    var sideQuestions: [String: [(id: String, question: String)]] = [:]
-    var sideAnswers: [String: [String: String]] = [:]
-    var sideDrafts: [String: String] = [:]
     var sharedSession: Bool { socket?.sessionAuthority == true }
 
-    func askSideQuestion() async {
-        let context = attachmentContext
-        let text = (sideDrafts[context] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let chat = selected, !chat.runtimeID.isEmpty, let socket, !controlBusy, !text.isEmpty else { return }
-        controlBusy = true
-        defer { controlBusy = false }
-        do {
-            let response = try await socket.call("prompt.btw", ["session_id": .string(chat.runtimeID), "text": .string(text)], sessionProfile: chat.profile)
-            let id = response["task_id"].string
-            guard !id.isEmpty else { throw RPCFailure("Hermes did not confirm the side question.") }
-            sideQuestions[context, default: []].append((id, text))
-            if sideDrafts[context]?.trimmingCharacters(in: .whitespacesAndNewlines) == text { sideDrafts[context] = "" }
-        } catch { notice = error.localizedDescription }
-    }
-
-    func directTurn(steer: Bool) async {
-        let original = draft
-        let text = original.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, attachments.isEmpty, let chat = selected, let socket,
-              transcript.running, !sending, !controlBusy, socket.sessionAuthority, state == .connected else { return }
-        let selection = selectionGeneration
-        controlBusy = true
-        defer { controlBusy = false }
-        do {
-            let params: JSONValue = steer
-                ? try Transcript.control(chat.runtimeID, generation: transcript.executionGeneration, authority: true, text: text)
-                : ["session_id": .string(chat.runtimeID), "text": .string(text), "queued": true]
-            let result = try await socket.call(steer ? "session.steer" : "prompt.submit", params, sessionProfile: chat.profile)
-            guard selection == selectionGeneration else { return }
-            let status = result["status"].string
-            if steer {
-                guard ["queued", "redirected"].contains(status) else { throw RPCFailure("Hermes did not confirm the steering instruction. Check the chat before retrying.") }
-                toast = "Steering instruction accepted"
-            } else {
-                guard ["queued", "started"].contains(status) || (status == "terminal" && result["outcome"].string == "completed") else {
-                    throw RPCFailure("Delivery is unconfirmed. Check the chat before retrying.")
-                }
-                toast = status == "queued" ? "Queued for the next turn" : "Message accepted"
-            }
-            if draft == original { draft = ""; draftChanged() }
-            chatError = nil
-        } catch { if selection == selectionGeneration { controlFailure(error) } }
-    }
-
-    private func controlFailure(_ error: Error) {
+    func controlFailure(_ error: Error) {
         if let rpc = error as? RPCFailure, rpc.reason == "stale_generation" || rpc.message == "stale_generation" {
             chatError = "The run changed. Refreshing the conversation. Your draft is saved."
             reattachSelected()
-        } else { chatError = error.localizedDescription }
-    }
-
-    func interrupt() async {
-        guard let selected, let socket, !controlBusy, transcript.running else { return }
-        let selection = selectionGeneration
-        controlBusy = true
-        defer { controlBusy = false }
-        do {
-            let params = try Transcript.control(selected.runtimeID, generation: transcript.executionGeneration, authority: socket.sessionAuthority)
-            _ = try await socket.call("session.interrupt", params, sessionProfile: selected.profile)
-            if selection == selectionGeneration { chatError = nil }
-        } catch { if selection == selectionGeneration { controlFailure(error) } }
+        } else if !(error is CancellationError) { chatError = error.localizedDescription }
     }
 
     func interruptVoice(connectionID: UUID?, profile expected: String, runtimeID: String) async throws {
@@ -1214,7 +1214,7 @@ final class AppModel {
         if profile == name { await changeProfile("default") }
         workspace.chats = workspace.chats.filter { $0.value.profile != name }
         for chatKey in workspace.chatIndex.keys where chatKey.hasPrefix(name + ":") { workspace.chatIndex[chatKey] = nil }
-        conversationActivity.remove(profile: name)
+        conversationActivity.remove(profile: name); sides.remove(profile: name)
         botConversations[name] = nil
         historyIndex.update([], profile: name)
         try await refreshProfiles(); await persistNow()
@@ -1250,7 +1250,7 @@ final class AppModel {
                      query: [URLQueryItem] = [], connectionID: UUID?, profile expectedProfile: String,
                      rpc: Bool = false, pinned: Bool = false) async throws -> JSONValue {
         guard activeConnection?.id == connectionID, pinned || profile == expectedProfile,
-              let http, state == .connected else { throw RPCFailure("Reconnect this agent to access his tools.") }
+              let http, state == .connected else { throw RPCFailure("Reconnect to use this agent’s tools.") }
         let generation = connectionGeneration
         let result: JSONValue
         if rpc {
@@ -1270,7 +1270,7 @@ final class AppModel {
         return result
     }
 
-    private func checkResult(_ result: JSONValue) throws {
+    func checkResult(_ result: JSONValue) throws {
         // A native confirmation prompt (expensive model, consent) is an answer for the screen, not a failure.
         if result["confirm_required"].bool || result["consent_required"].bool { return }
         if result["ok"] == .bool(false) || result["success"] == .bool(false) || (!result["error"].isNull && result["error"] != false && result["error"] != "") {
@@ -1281,12 +1281,12 @@ final class AppModel {
 
     private func receive(_ event: JSONValue) {
         let type = event["type"].string
-        if type == "btw.complete", let chat = selected, event["session_id"].string == chat.runtimeID {
-            let id = event["payload"]["task_id"].string
-            if !id.isEmpty { sideAnswers[attachmentContext, default: [:]][id] = event["payload"]["text"].string }
+        // The task finds its question, so a side reply also lands while another chat is open.
+        if type == "btw.complete", !event["payload"]["task_id"].string.isEmpty {
+            sides.answer(event["payload"]["task_id"].string, text: event["payload"]["text"].string); scheduleSave()
         }
         switch type {
-        case "sessions.changed": scheduleListRefresh()
+        case "sessions.changed": scheduleListRefresh(); refreshBoardSoon()
         case "cron.changed": if !routines.isEmpty { Task { [weak self] in await self?.loadRoutines() } }
         default: break
         }
@@ -1300,7 +1300,7 @@ final class AppModel {
             reattachSelected(); return
         }
         guard let runtime = selected?.runtimeID, event["session_id"].string == runtime else { return }
-        if let speechSink {
+        if let speechSink, !Transcript.isQueueReceipt(event) {
             switch type {
             case "message.delta" where !event["payload"]["text"].string.isEmpty:
                 speechSink(.delta(runtime: runtime, text: event["payload"]["text"].string))
@@ -1327,14 +1327,14 @@ final class AppModel {
             }
         } else {
             flushStream(); transcript.apply(event); scheduleSave()
-            if type == "message.complete" {
+            if type == "message.complete", !transcript.running {
                 Task { [weak self] in await self?.refreshCompletedHistory(); try? await self?.refreshSessions() }
             }
         }
     }
 
     /// Hermes reclaimed the live runtime (idle reaper, owner restart): bind the chat again.
-    private func reattachSelected() {
+    func reattachSelected() {
         guard let chat = selected, state == .connected else { return }
         selected?.runtimeID = ""; hydratedSelection = nil
         let generation = selectionGeneration
@@ -1345,7 +1345,7 @@ final class AppModel {
         }
     }
 
-    private func refreshCompletedHistory() async {
+    func refreshCompletedHistory() async {
         guard let socket, let chat = selected, !transcript.running else { return }
         let generation = selectionGeneration
         let sequence = transcript.lastSequence
@@ -1357,7 +1357,7 @@ final class AppModel {
         } catch { /* The streamed final answer remains visible; retry on the next attach. */ }
     }
 
-    private func flushStream() {
+    func flushStream() {
         streamTask?.cancel(); streamTask = nil
         let events = streamEvents; streamEvents.removeAll(keepingCapacity: true)
         for event in events where event["session_id"].string == selected?.runtimeID { transcript.apply(event) }
@@ -1382,9 +1382,11 @@ final class AppModel {
 
     func conversationStatus(_ conversation: Conversation) -> String? {
         if selected?.storedID == conversation.id, selected?.profile == conversation.profile {
-            if transcript.approval != nil { return "Your agreement" }
-            if transcript.clarification != nil || transcript.credential != nil { return "Your answer" }
-            if transcript.running { return "In progress" }
+            if transcript.approval != nil { return "Needs approval" }
+            if transcript.clarification != nil || transcript.credential != nil { return "Needs your answer" }
+            if transcript.running { return "Working" }
+        } else if let live = board.live[conversation.profile]?.first(where: { $0.id == conversation.id }) {
+            return live.state == .needsYou ? "Needs you" : "Working"
         }
         return isUnread(conversation) ? "Unread" : nil
     }
@@ -1408,7 +1410,7 @@ final class AppModel {
         return envelope.connectionID == connection.id && envelope.profile == selected.profile && session == selected.storedID
     }
 
-    private func clearDeliveredForSelected() {
+    func clearDeliveredForSelected() {
         guard !demo, foreground, chatVisible, let connection = activeConnection, let selected else { return }
         PushNotifications.shared.clearDelivered(connection: connection.id, profile: selected.profile, session: selected.storedID)
     }
@@ -1423,29 +1425,30 @@ final class AppModel {
         presence.update(target)
     }
 
-    private func markCurrentConversationRead() {
+    func markCurrentConversationRead() {
         guard foreground, chatVisible, !opening, let selected,
               demo || (hydratedSelection == selectionGeneration && !selected.runtimeID.isEmpty && state == .connected) else { return }
         conversationActivity.markRead(profile: selected.profile, id: selected.storedID)
         scheduleSave()
     }
 
-    private func key(_ profile: String, _ stored: String) -> String { "\(profile):\(stored)" }
+    func key(_ profile: String, _ stored: String) -> String { "\(profile):\(stored)" }
 
-    private func saveCurrent() {
+    func saveCurrent() {
         flushStream()
         workspace.imageCleanup = imageCleanup
         workspace.attachments = attachmentDrafts
         workspace.activity = conversationActivity
         workspace.botConversations = botConversations
         workspace.drafts[draftKey] = draft
+        workspace.profile = profile; workspace.sides = sides
         // `selected` is not reassigned here: that would invalidate every view reading it twice a second.
         if let chat = selected, !chat.storedID.isEmpty {
             let chatKey = key(chat.profile, chat.storedID)
             var hasher = Hasher()
             hasher.combine(transcript.lastSequence); hasher.combine(transcript.messages.count)
             hasher.combine(chat.runtimeID); hasher.combine(chat.title); hasher.combine(chat.epoch)
-            for message in transcript.messages.suffix(3) { hasher.combine(message.id); hasher.combine(message.text.count); hasher.combine(message.delivery) }
+            for message in transcript.messages.suffix(3) { hasher.combine(message.id); hasher.combine(message.text.count); hasher.combine(message.delivery); hasher.combine(message.intent) }
             let fingerprint = hasher.finalize()
             if chatFingerprints[chatKey] != fingerprint || workspace.chats[chatKey] == nil {
                 var stored = chat
@@ -1456,12 +1459,14 @@ final class AppModel {
                 dirtyChats.insert(chatKey)
             }
             workspace.chatIndex[chatKey] = Date()
+            let waits = transcript.messages.contains { $0.delivery == .waiting }
+            if waits { workspace.waiting = (workspace.waiting ?? []).union([chatKey]) } else { workspace.waiting?.remove(chatKey) }
         }
         workspace.selected = selected.flatMap { $0.storedID.isEmpty ? nil : key($0.profile, $0.storedID) }
     }
 
     /// The chat stays in memory once loaded; otherwise it is read from its own cache file.
-    private func loadChat(_ chatKey: String?) async -> ChatSnapshot? {
+    func loadChat(_ chatKey: String?) async -> ChatSnapshot? {
         guard let chatKey else { return nil }
         if let chat = workspace.chats[chatKey] { return chat }
         guard !demo, let connection = activeConnection, workspace.chatIndex[chatKey] != nil else { return nil }
@@ -1472,9 +1477,18 @@ final class AppModel {
         return workspace.chats[chatKey]
     }
 
+    /// Saves a chat that is not on screen.
+    func store(_ chat: ChatSnapshot) {
+        let chatKey = key(chat.profile, chat.storedID)
+        workspace.chats[chatKey] = chat; dirtyChats.insert(chatKey)
+        if chat.messages.contains(where: { $0.delivery == .waiting }) { workspace.waiting = (workspace.waiting ?? []).union([chatKey]) }
+        else { workspace.waiting?.remove(chatKey) }
+        scheduleSave()
+    }
+
     /// `delay` is how long changes are gathered before the write. Streamed text uses a long one: the reply is
     /// recoverable from the server (`events.since`), and rewriting the chat file every second drains the battery.
-    private func scheduleSave(delay: Duration = .milliseconds(700)) {
+    func scheduleSave(delay: Duration = .milliseconds(700)) {
         guard !demo else { return }
         // A change made while a write is in flight gets its own save once that write finishes.
         if saveTask != nil { saveAgain = true; return }
@@ -1490,14 +1504,15 @@ final class AppModel {
         }
     }
 
-    private func persistNow() async {
+    func persistNow() async {
         guard !demo, let activeConnection else { return }
         let connection = activeConnection.id.uuidString
         saveCurrent()
         workspace.profiles = profiles; workspace.sessions = sessions; workspace.historyIndex = historyIndex
         // Keep the most recently used chats (and always the open one); forget the rest.
         let current = workspace.selected
-        let pruned = workspace.chatIndex.sorted { $0.value > $1.value }.dropFirst(CachedWorkspace.chatLimit).map(\.key).filter { $0 != current }
+        let pruned = workspace.chatIndex.sorted { $0.value > $1.value }.dropFirst(CachedWorkspace.chatLimit).map(\.key)
+            .filter { $0 != current && workspace.waiting?.contains($0) != true }
         for chatKey in pruned {
             workspace.chatIndex[chatKey] = nil; workspace.chats[chatKey] = nil
             chatFingerprints[chatKey] = nil; dirtyChats.remove(chatKey)
@@ -1532,11 +1547,8 @@ final class AppModel {
             activeConnection = nil; selected = nil; profiles = []; sessions = []; draft = ""
             transcript = Transcript(); workspace = CachedWorkspace(); historyIndex = ConversationIndex(); attachmentDrafts = [:]; state = .offline
             conversationActivity = ConversationActivity(); botConversations = [:]; chatError = nil; toast = nil
+            sides = SideChats(); board = AgentBoard(); recent = [:]; problem = nil
         }
-        let prefix = connection.id.uuidString + "|"
-        sideQuestions = sideQuestions.filter { !$0.key.hasPrefix(prefix) }
-        sideDrafts = sideDrafts.filter { !$0.key.hasPrefix(prefix) }
-        sideAnswers = sideAnswers.filter { !$0.key.hasPrefix(prefix) }
         Keychain.delete(connection.id.uuidString)
         NotificationKeyStore.remove(for: connection.id)
         connections.removeAll { $0.id == connection.id }
@@ -1586,7 +1598,7 @@ final class AppModel {
         if ProcessInfo.processInfo.arguments.contains("--demo-onboarding") { demo = false; connections = []; activeConnection = nil; selected = nil; profiles = []; state = .offline }
     }
 
-    private func openDemoBot(_ bot: AgentProfile) {
+    func openDemoBot(_ bot: AgentProfile) {
         saveCurrent()
         let storedID = "demo-\(bot.name)"
         selected = workspace.chats[key(bot.name, storedID)] ?? ChatSnapshot(storedID: storedID, profile: bot.name, title: bot.title)

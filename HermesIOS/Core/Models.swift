@@ -73,8 +73,9 @@ public struct Conversation: Identifiable, Codable, Equatable, Sendable {
         self.profile = profile
         title = v["title"].string
         if title.isEmpty { title = "New chat" }
-        preview = v["preview"].string
-        let timestamp = max(v["last_active"].double, v["last_activity_at"].double, v["started_at"].double)
+        // The picker listing carries the latest reply. Older servers only send the first message.
+        preview = v["last_reply"].string.isEmpty ? v["preview"].string : v["last_reply"].string
+        let timestamp = max(v["last_active_at"].double, v["last_active"].double, v["last_activity_at"].double, v["started_at"].double)
         updated = Date(timeIntervalSince1970: timestamp)
         messageCount = v["message_count"].isNull ? nil : v["message_count"].int
         createdAt = v["started_at"].double > 0 ? Date(timeIntervalSince1970: v["started_at"].double) : nil
@@ -82,14 +83,34 @@ public struct Conversation: Identifiable, Codable, Equatable, Sendable {
 }
 
 public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
-    public enum Delivery: String, Codable, Sendable { case confirmed, sending, uncertain, failed }
+    /// `confirmed` means Hermes has the message. `uncertain` is being checked, `failed` was not received,
+    /// and `waiting` was written offline for sending on the next connection.
+    public enum Delivery: String, Codable, Sendable { case confirmed, sending, uncertain, failed, waiting }
+    /// How a message written during a run was meant to reach it.
+    public enum Intent: String, Codable, Sendable { case steer, queue }
     public var id: String
     public var role: String
     public var text: String
     public var delivery: Delivery
     public var streaming: Bool
-    public init(id: String = UUID().uuidString, role: String, text: String, delivery: Delivery = .confirmed, streaming: Bool = false) {
+    /// Chosen when Send is tapped and saved with the message. Hermes accepts one ID only once,
+    /// so a retry with the same ID can never run the request twice.
+    public var submissionID: String?
+    public var intent: Intent?
+    /// The exact text given to Hermes when it differs from the bubble (file references, commands).
+    public var prompt: String?
+    var attachments: [DraftAttachment]?
+    public var createdAt: Date?
+    /// Why Hermes did not take the message, shown under the bubble.
+    public var problem: String?
+    /// A reply cut off by a restart: Hermes has no copy, so the partial text stays here.
+    public var interrupted: Bool
+    /// A line from Hermes about the conversation, not a reply.
+    public var isNotice: Bool
+    public init(id: String = UUID().uuidString, role: String, text: String, delivery: Delivery = .confirmed, streaming: Bool = false,
+                submissionID: String? = nil, intent: Intent? = nil, isNotice: Bool = false) {
         self.id = id; self.role = role; self.text = text; self.delivery = delivery; self.streaming = streaming
+        self.submissionID = submissionID; self.intent = intent; self.isNotice = isNotice; interrupted = false
     }
     // Cached display data: a field added or dropped by a later build must never discard the chat.
     public init(from decoder: any Decoder) throws {
@@ -99,6 +120,20 @@ public struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         delivery = (try? c.decodeIfPresent(Delivery.self, forKey: .delivery)) ?? .confirmed
         streaming = try c.decodeIfPresent(Bool.self, forKey: .streaming) ?? false
+        submissionID = try? c.decodeIfPresent(String.self, forKey: .submissionID)
+        intent = try? c.decodeIfPresent(Intent.self, forKey: .intent)
+        prompt = try? c.decodeIfPresent(String.self, forKey: .prompt)
+        attachments = try? c.decodeIfPresent([DraftAttachment].self, forKey: .attachments)
+        createdAt = try? c.decodeIfPresent(Date.self, forKey: .createdAt)
+        problem = try? c.decodeIfPresent(String.self, forKey: .problem)
+        interrupted = (try? c.decodeIfPresent(Bool.self, forKey: .interrupted)) ?? false
+        isNotice = (try? c.decodeIfPresent(Bool.self, forKey: .isNotice)) ?? false
+    }
+    /// The text Hermes receives.
+    public var wireText: String { prompt ?? text }
+    /// A message written offline long ago may no longer be wanted: ask before sending it.
+    public func needsConfirmation(at date: Date = Date()) -> Bool {
+        delivery == .waiting && createdAt.map { date.timeIntervalSince($0) > 3600 } ?? true
     }
 }
 
