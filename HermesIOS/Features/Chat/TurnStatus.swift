@@ -32,7 +32,7 @@ struct TurnStatus: View, Equatable {
     var body: some View {
         Group {
             if lost != nil {
-                card("Hermes restarted while \(agent) was working", "arrow.clockwise.circle",
+                card(agent == "Hermes" ? "Hermes restarted during this reply" : "Hermes restarted while \(agent) was working", "arrow.clockwise.circle",
                      "Some actions may already have happened. Check before asking again." + (queue.isEmpty ? "" : " " + waiting)) {
                     if !queue.isEmpty {
                         Button("Discard waiting") { discarding = true }.buttonStyle(AppBorderedButtonStyle()).accessibilityIdentifier("lost-discard")

@@ -48,7 +48,7 @@ struct AgentsHubView: View {
                 HStack {
                     Label(app.activeConnection?.name ?? (app.demo ? "Preview" : "Hermes"), systemImage: "server.rack")
                     Spacer()
-                    Text("\(app.profiles.count) \(app.profiles.count == 1 ? "profil" : "profils")")
+                    Text("\(app.profiles.count) \(app.profiles.count == 1 ? "agent" : "agents")")
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {

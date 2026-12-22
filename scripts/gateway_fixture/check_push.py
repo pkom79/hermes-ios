@@ -102,7 +102,7 @@ async def main():
             assert (await http.request(method, API + path, json={})).status_code == 401, path
         (await http.post(BASE + "/auth/password-login", json={"provider": "basic", "username": "audit-user", "password": "audit-local-only"})).raise_for_status()
         status = (await http.get(API + "/status")).json()
-        assert status["ready"] and {"approval", "question"} <= set(status["features"]), status
+        assert status["ready"] and {"prompts", "expected"} <= set(status["features"]), status
         device = {**IDS, "token": "ab" * 32, "environment": "sandbox", "key": base64.b64encode(KEY).decode(), "previews": True}
         (await http.put(API + "/devices", json=device)).raise_for_status()
         bad = await http.put(API + "/devices", json={**device, "key": "not-a-key"})
@@ -150,9 +150,9 @@ async def main():
         print("PASS an approval: the exact command reaches the phone encrypted, and the alert is withdrawn once answered", flush=True)
 
         before = len(alerts(store, chat))
-        await client.send(chat, "SLOW20 stop me")
-        await asyncio.sleep(3)
-        generation = [e for e in client.events if e.get("execution_generation")][-1]["execution_generation"]
+        mark = await client.send(chat, "SLOW20 stop me")
+        await client.event("message.delta", mark)
+        generation = [e for e in client.events[mark:] if e.get("execution_generation")][-1]["execution_generation"]
         await client.rpc("session.interrupt", {"profile": "research", "session_id": chat, "hold_queue": True, "execution_generation": generation})
         await asyncio.sleep(4)
         assert len(alerts(store, chat)) == before, alerts(store, chat)[before:]

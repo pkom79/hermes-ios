@@ -40,7 +40,7 @@ struct SettingsSectionView: View {
     let section: SettingsSection
     var body: some View {
         AppList {
-            Section { Text("Settings for \(store.title), saved on your Hermes server.").font(.subheadline).foregroundStyle(.secondary) }
+            AppIntro("Settings for \(store.title), saved on your Hermes server.")
             SettingsFeedback(store: store, placeholders: false)
             Section {
                 ForEach(section.pages) { page in

@@ -135,7 +135,7 @@ final class GatewayTests: XCTestCase {
 
     func testSideChatDoesNotInterruptAndSurvivesARelaunch() async throws {
         startChat()
-        send("SLOW15")
+        let main = send("SLOW15")
         XCTAssertTrue(assistant.firstMatch.waitForExistence(timeout: 30))
         let question = ask("SIDE")
         XCTAssertTrue(app.otherElements["side-chat-answered"].firstMatch.waitForExistence(timeout: 60))
@@ -146,11 +146,12 @@ final class GatewayTests: XCTestCase {
         app.terminate(); app.launch()
         let pill = app.buttons.matching(identifier: "side-chat-pill").matching(NSPredicate(format: "label CONTAINS %@", question)).firstMatch
         XCTAssertTrue(pill.waitForExistence(timeout: 20))
-        // Another agent's chat must not show it, and coming back must.
+        // Another agent's chat must not show it, and reopening this chat must.
         waitForStatus("Connected to Hermes")
         choose(agent: "studio")
         XCTAssertFalse(pill.exists)
         choose(agent: "default")
+        app.buttons[main].tap()   // the chat, under Recent
         XCTAssertTrue(pill.waitForExistence(timeout: 20))
         // Readable without a connection.
         try await control("set?mode=refuse")
