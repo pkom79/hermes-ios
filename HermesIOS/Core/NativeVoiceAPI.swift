@@ -5,7 +5,8 @@ struct VoicePreferences {
     let silenceDuration: Double
     let stopPhrases: [String]
     let isGPTLive: Bool
-    let prefersDeviceSpeech: Bool
+    /// Which voice the server speaks with, to notice when it changes. Never contains a key.
+    let spokenVoice: String
     let bargeIn: Bool
     let bargeInGraceSeconds: Double
     let bargeInThresholdMultiplier: Double
@@ -19,8 +20,7 @@ struct VoicePreferences {
     var endpointSilence: Double { silenceDuration == 3 ? 0.55 : silenceDuration }
 
     init(_ voice: JSONValue, stt: JSONValue = .null, tts: JSONValue = .null) {
-        let provider = tts["provider"].string.lowercased()
-        prefersDeviceSpeech = (provider.isEmpty || provider == "edge") && tts["edge"]["voice"].string.isEmpty
+        spokenVoice = Self.spokenVoice(tts)
         threshold = Self.number(voice["silence_threshold"], default: 200, range: 1...32767)
         silenceDuration = Self.number(voice["silence_duration"], default: 3, range: 0.3...30)
         maxRecordingSeconds = Self.number(voice["max_recording_seconds"], default: 120, range: 5...300)
@@ -54,6 +54,15 @@ struct VoicePreferences {
         return bounded(number, default: fallback, range: range)
     }
 
+    private static func spokenVoice(_ tts: JSONValue) -> String {
+        let sections = tts.object
+        let voices = sections.keys.sorted().compactMap { name -> String? in
+            let voice = sections[name]!["voice"].string + sections[name]!["voice_id"].string
+            return voice.isEmpty ? nil : name + "=" + voice
+        }
+        return ([tts["provider"].string.lowercased()] + voices).joined(separator: ",")
+    }
+
     private static func phrases(_ values: [JSONValue]) -> [String] {
         values.compactMap { value in
             guard case .string(let phrase) = value else { return nil }
@@ -63,16 +72,20 @@ struct VoicePreferences {
     }
 }
 
-/// Config travels over the same native RPC connection as chat. Standard voice
-/// must not depend on the newer, optional GPT-Live status HTTP route.
+/// Voice settings come from the route Settings uses. Since Hermes 1.0.8 the RPC `config.get`
+/// leaves out the voice mode, the chosen voice and the listening settings.
 @MainActor
 struct NativeVoiceAPI {
     let request: @MainActor (_ path: String, _ body: JSONValue, _ rpc: Bool) async throws -> JSONValue
 
     func preferences() async throws -> VoicePreferences {
-        let response = try await request("config.get", ["key": "full"], true)
+        let config: JSONValue
+        do { config = try await request("/api/config", .null, false) }
+        catch let failure as RPCFailure where [404, 405].contains(failure.code) {
+            config = try await request("config.get", ["key": "full"], true)["config"]
+        }
         // Keep only non-secret voice preferences; don't retain the full config.
-        return VoicePreferences(response["config"]["voice"], stt: response["config"]["stt"], tts: response["config"]["tts"])
+        return VoicePreferences(config["voice"], stt: config["stt"], tts: config["tts"])
     }
 
     func transcribe(_ recording: Data, mimeType: String) async throws -> String {

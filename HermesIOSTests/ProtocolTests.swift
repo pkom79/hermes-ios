@@ -145,7 +145,23 @@ final class ProtocolTests: XCTestCase {
         let text = try await api.transcribe(Data([1]), mimeType: "audio/mp4")
         XCTAssertEqual(text, "Bonjour")
         _ = try await api.speech("Réponse")
-        XCTAssertEqual(calls, ["config.get", "/api/audio/transcribe", "/api/audio/speak"])
+        XCTAssertEqual(calls, ["/api/config", "config.get", "/api/audio/transcribe", "/api/audio/speak"])
+    }
+
+    @MainActor
+    func testVoiceSettingsComeFromTheCompleteRoute() async throws {
+        let api = NativeVoiceAPI { path, body, rpc in
+            // Hermes 1.0.8 answers the RPC with `record_key`, `submit_mode` and `auto_tts` only.
+            guard path == "/api/config", !rpc, body.isNull else { return ["config": ["voice": [:]]] }
+            return ["voice": ["voice_chat_mode": "gpt-live", "stop_phrases": ["done"]], "tts": ["provider": "edge", "edge": ["voice": "en-US-AvaNeural"]]]
+        }
+        let preferences = try await api.preferences()
+        XCTAssertTrue(preferences.isGPTLive)
+        XCTAssertEqual(preferences.stopPhrases, ["done"])
+        XCTAssertEqual(preferences.spokenVoice, "edge,edge=en-US-AvaNeural")
+        let signedOut = NativeVoiceAPI { _, _, _ in throw RPCFailure("Sign in again", code: 401) }
+        do { _ = try await signedOut.preferences(); XCTFail("A sign-in error must not start a call with the wrong voice") }
+        catch let error as RPCFailure { XCTAssertEqual(error.code, 401) }
     }
 
     func testNativeVoiceModeAliasesAndExplicitlyDisabledStopPhrases() {

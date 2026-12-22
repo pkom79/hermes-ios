@@ -166,6 +166,10 @@ Core tests use a monotonic test clock to cover a delayed acknowledgement, GPT-Li
 
 For the physical phone check, ask the selected Hermes profile for a request that takes more than ten seconds. Expect a brief acknowledgement if GPT-Live has not already spoken, then an occasional relevant status. There are at most three injected announcements per delegation, at least eight seconds between updates, and only one generic waiting message. Partial replies suppress further injected progress. Also test a fast response (no late waiting message), speaking during the wait, changing the request, and closing voice before the result. Transcript-based quiet detection is a heuristic; the real provider owns audio scheduling and interruption. This does not reduce backend reasoning time.
 
+## GPT-Live on a ChatGPT sign-in (2026-12-22)
+
+`VoiceLiveTests` covers the `frameless_bidi` translation with event shapes recorded from a real call. Add `--live-chatgpt` to the fixture command below to run the app against that dialect; the fixture refuses any `session.*` append like the provider does. `testChatGPTSignInCallAcceptsEveryAppCommand` runs the native WebRTC transport against a real sign-in: point `TEST_RUNNER_HERMES_IOS_LIVE_BRIDGE` at a loopback URL that answers `{"sdp"}` like `/api/audio/voice-live/session`. It sends no microphone audio, uses the plan's voice allowance for a few seconds and is skipped without the variable.
+
 ## GPT-Live delivery and delegation recovery (2026-10-02)
 
 Core coverage now includes overlapping user/assistant fragments, delegation before transcript delivery, queued requests with distinct timeline offsets, duplicate delegations for an already submitted utterance, correlated context receipts, timeout and incomplete-injection errors. The fixture emits delayed append receipts; the native WebRTC test waits for the matching receipt before succeeding.

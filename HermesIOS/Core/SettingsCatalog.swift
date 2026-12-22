@@ -448,7 +448,7 @@ enum SettingsCatalog {
         "voice.gpt_live.voice": ["marin", "cedar", "quartz", "ripple", "vesper", "willow", "stone", "gleam", "meridian", "bossa", "tempo", "beacon", "delta", "cinder"],
         "tts.openai.voice": ["alloy", "ash", "ballad", "cedar", "coral", "echo", "fable", "marin", "nova", "onyx", "sage", "shimmer", "verse"],
         "tts.openai.model": ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"],
-        "tts.edge.voice": ["fr-FR-DeniseNeural", "fr-FR-HenriNeural", "fr-FR-VivienneMultilingualNeural", "en-US-AriaNeural", "en-US-JennyNeural", "en-US-AndrewNeural", "en-GB-SoniaNeural"],
+        "tts.edge.voice": ["en-US-AvaMultilingualNeural", "en-US-AndrewMultilingualNeural", "en-US-EmmaMultilingualNeural", "en-US-BrianMultilingualNeural", "en-US-AriaNeural", "en-US-JennyNeural", "en-GB-SoniaNeural"],
         "tts.elevenlabs.model_id": ["eleven_v3", "eleven_ttv_v3", "eleven_multilingual_v2", "eleven_turbo_v2", "eleven_turbo_v2_5", "eleven_flash_v2", "eleven_flash_v2_5"],
         "tts.gemini.model": ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"],
         "tts.gemini.voice": ["Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe", "Enceladus", "Iapetus",
@@ -471,6 +471,9 @@ enum SettingsCatalog {
         "stt.xai.model": ["grok-voice-transcribe-2.0", "grok-voice-transcribe-1.0"],
         "updates.non_interactive_local_changes": ["stash", "discard"]
     ]
+
+    /// A ChatGPT sign-in has its own voices and refuses the API's.
+    static let chatGPTLiveVoices = ["sol", "arbor", "breeze", "cove", "ember", "juniper", "maple", "spruce", "vale"]
 
     /// Open-world names: the options are suggestions, any value is accepted.
     static let freeInputKeys: Set<String> = [

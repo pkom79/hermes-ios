@@ -17,10 +17,12 @@ struct VoiceConversationSettingsView: View {
                                     "voice.barge_in_threshold_multiplier", "voice.stop_phrases", "voice.max_recording_seconds"]
     private static let modes: [(id: String, title: String, detail: String)] = [
         ("chained", "Chained", "Hermes transcribes your voice, answers, then reads the reply aloud, using the providers chosen below."),
-        ("gpt-live", "GPT-Live", "GPT-Live lets you talk and listen at the same time. OpenAI handles voice and passes requests to Hermes. Voice requires an OpenAI key and costs $0.05 per minute.")
+        ("gpt-live", "GPT-Live", "GPT-Live lets you talk and listen at the same time. OpenAI handles voice and passes requests to Hermes. It uses your ChatGPT plan when this agent is signed in to ChatGPT, or an OpenAI key at $0.05 per minute.")
     ]
     private var mode: String { store.value("voice.voice_chat_mode").string.isEmpty ? "chained" : store.value("voice.voice_chat_mode").string }
     private var pageKeys: [String] { store.keys(on: "voice.conversation") }
+    /// The next call runs on the ChatGPT sign-in, which has its own voices.
+    private var usesChatGPT: Bool { live["credentials"]["subscription"].bool && !["api_key", "nous"].contains(live["auth"].string) }
 
     var body: some View {
         AppList {
@@ -35,14 +37,21 @@ struct VoiceConversationSettingsView: View {
                     }
                     if mode == "gpt-live", !live.isNull {
                         CredentialStatusRow(store: store, configured: live["available"].bool,
-                                            configuredText: "OpenAI key available on the server",
-                                            missingText: "No OpenAI key: GPT-Live can't start.")
+                                            configuredText: usesChatGPT ? "Uses your ChatGPT plan" : "OpenAI key available on the server",
+                                            missingText: "No ChatGPT sign-in or OpenAI key: GPT-Live can't start.")
                     }
                 } header: { Text("Voice chat mode") }
             }
             if mode == "gpt-live" {
                 let liveKeys = pageKeys.filter { $0.hasPrefix("voice.gpt_live.") }
-                if !liveKeys.isEmpty { Section("GPT-Live") { ConfigFieldRows(store: store, keys: liveKeys) } }
+                if !liveKeys.isEmpty {
+                    Section("GPT-Live") {
+                        ForEach(liveKeys.filter { store.fields[$0] != nil }, id: \.self) { key in
+                            ConfigFieldRow(store: store, key: key,
+                                           options: usesChatGPT && key == "voice.gpt_live.voice" ? SettingsCatalog.chatGPTLiveVoices : nil)
+                        }
+                    }
+                }
             }
             Section {
                 ConfigFieldRows(store: store, keys: Self.listening)

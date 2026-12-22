@@ -10,8 +10,38 @@ import threading
 from aiortc import RTCPeerConnection, RTCSessionDescription, RTCConfiguration
 
 
+# The dialect of a ChatGPT sign-in, with the event shapes of a real call (2026-12-22). It refuses `session.*` appends.
+FRAMELESS_CHANNELS = {"speakable": "session.commentary.append", "commentary": "session.thinking.append"}
+FRAMELESS_TRANSCRIPTS = {"session.input_transcript.delta": "input_transcript", "session.output_transcript.delta": "output_transcript"}
+
+
+def from_frameless(event):
+    kind = event["type"]
+    if kind in {"session.context.append", "delegation.context.append"}:
+        return {"type": FRAMELESS_CHANNELS[event["channel"]], "event_id": event["event_id"],
+                "delegation_id": event.get("delegation_item_id"), "content": event["content"][0]["text"]}
+    if kind in {"input_audio.pause", "input_audio.resume", "session.close"}:
+        return event
+    return None
+
+
+def to_frameless(event):
+    kind = event["type"]
+    if kind in FRAMELESS_TRANSCRIPTS:
+        name = FRAMELESS_TRANSCRIPTS[kind]
+        return {"type": name + ".added", "start_ms": event["start_ms"], "end_ms": event["end_ms"],
+                "item": {"id": "item", "type": name, "text": event["delta"]}}
+    if kind == "session.delegation.created":
+        return {"type": "delegation.created", "offset_ms": event["offset_ms"],
+                "item": {"id": event["delegation"]["id"], "type": "delegation", "target": "client"}}
+    if kind.endswith(".appended"):      # confirmed without naming the append
+        return {"type": "session.context.appended", "start_ms": event["start_ms"], "end_ms": event["end_ms"]}
+    return event
+
+
 class LiveFixture:
-    def __init__(self):
+    def __init__(self, frameless=False):
+        self.frameless = frameless
         self.loop = asyncio.new_event_loop()
         self.peers = set()
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
@@ -42,11 +72,19 @@ class LiveFixture:
             assert channel.label == "oai-events"
             def send(type, **fields):
                 if channel.readyState == "open":
-                    channel.send(json.dumps({"type": type, **fields}))
+                    event = {"type": type, **fields}
+                    channel.send(json.dumps(to_frameless(event) if self.frameless else event))
 
             @channel.on("message")
             def message(raw):
                 event = json.loads(raw)
+                if self.frameless:
+                    refused = event["type"]
+                    event = from_frameless(event)
+                    if event is None:
+                        print("LIVE FIXTURE refused " + refused, flush=True)
+                        send("error", error={"type": "invalid_request_error", "code": "invalid_value", "message": "Invalid value: " + refused})
+                        return
                 kind = event["type"]
                 print("LIVE FIXTURE received " + kind, flush=True)
                 if kind in {"session.commentary.append", "session.thinking.append", "session.instructions.append"}:
@@ -80,4 +118,5 @@ class LiveFixture:
         await peer.setRemoteDescription(RTCSessionDescription(sdp=body["transport"]["sdp"], type="offer"))
         await peer.setLocalDescription(await peer.createAnswer())
         print("LIVE FIXTURE session voice=" + session["audio"]["output"]["voice"], flush=True)
-        return {"session": {"id": "fixture-live"}, "transport": {"type": "webrtc", "sdp": peer.localDescription.sdp}}
+        return {"session": {"id": "fixture-live"}, "transport": {"type": "webrtc", "sdp": peer.localDescription.sdp},
+                **({"protocol": "frameless_bidi"} if self.frameless else {})}

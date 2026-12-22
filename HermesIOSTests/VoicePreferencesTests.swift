@@ -85,10 +85,12 @@ final class VoicePreferencesTests: XCTestCase {
 }
 
 extension VoicePreferencesTests {
-    func testFastSpeechKeepsConfiguredVoices() {
-        XCTAssertTrue(VoicePreferences([:]).prefersDeviceSpeech)
-        XCTAssertTrue(VoicePreferences([:], tts: ["provider": "edge"]).prefersDeviceSpeech)
-        XCTAssertFalse(VoicePreferences([:], tts: ["provider": "edge", "edge": ["voice": "custom"]]).prefersDeviceSpeech)
-        XCTAssertFalse(VoicePreferences([:], tts: ["provider": "openai"]).prefersDeviceSpeech)
+    func testSpokenVoiceFollowsTheConfiguredVoiceAndNeverHoldsAKey() {
+        XCTAssertEqual(VoicePreferences([:]).spokenVoice, "")
+        XCTAssertEqual(VoicePreferences([:], tts: ["provider": "Edge", "edge": ["voice": "ava"]]).spokenVoice, "edge,edge=ava")
+        let first = VoicePreferences([:], tts: ["provider": "elevenlabs", "elevenlabs": ["voice_id": "one", "api_key": "made-up"]]).spokenVoice
+        let second = VoicePreferences([:], tts: ["provider": "elevenlabs", "elevenlabs": ["voice_id": "two", "api_key": "made-up"]]).spokenVoice
+        XCTAssertNotEqual(first, second)
+        XCTAssertFalse(first.contains("made-up"))
     }
 }

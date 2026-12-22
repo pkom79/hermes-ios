@@ -16,6 +16,9 @@ final class VoiceLiveTransport: NSObject {
     private var microphone: RTCAudioTrack?
     private var closed = false
     private var receipts = VoiceLiveReceipts()
+    private var wire = VoiceLiveWire.live
+    /// The last thing GPT-Live refused, in its own words. On a ChatGPT sign-in the call goes on.
+    private(set) var refusal: String?
     private let logger = Logger(subsystem: "org.hermesios.HermesIOS", category: "VoiceLive")
     private let clockStart = ProcessInfo.processInfo.systemUptime
 
@@ -94,11 +97,12 @@ final class VoiceLiveTransport: NSObject {
         let result = try await exchange(["sdp": .string(sdp), "history": history])
         try check()
         guard result["ok"].bool, !result["transport"]["sdp"].string.isEmpty else { throw RPCFailure("Hermes couldn’t open GPT-Live.") }
+        wire = VoiceLiveWire(result["protocol"].string)
         try await setDescription(result["transport"]["sdp"].string, local: false)
         let readyDeadline = Date().addingTimeInterval(30)
         while !started {
             try check()
-            guard Date() < readyDeadline else { throw RPCFailure("GPT-Live didn’t start. Check the connection, and that your server can use the model.") }
+            guard Date() < readyDeadline else { throw RPCFailure(refusal ?? "GPT-Live didn’t start. Check the connection, and that your server can use the model.") }
             try await Task.sleep(for: .milliseconds(50))
         }
     }
@@ -120,10 +124,11 @@ final class VoiceLiveTransport: NSObject {
     func send(_ event: JSONValue) throws {
         try check()
         guard started, let channel, channel.readyState == .open,
-              channel.bufferedAmount < 256_000, channel.sendData(RTCDataBuffer(data: try event.data(), isBinary: false)) else {
+              channel.bufferedAmount < 256_000,
+              try wire.outgoing(event).allSatisfy({ channel.sendData(RTCDataBuffer(data: try $0.data(), isBinary: false)) }) else {
             throw RPCFailure("The call was interrupted. Hermes’ reply is in the chat.")
         }
-        receipts.sent(event, now: ProcessInfo.processInfo.systemUptime)
+        if wire.confirmsAppends { receipts.sent(event, now: ProcessInfo.processInfo.systemUptime) }
         if event["type"].string == "session.commentary.append" { mark("commentary_sent") }
     }
     func setMuted(_ muted: Bool) throws {
@@ -146,8 +151,8 @@ final class VoiceLiveTransport: NSObject {
         onEvent = nil
     }
     private func receive(_ data: Data) {
-        guard !closed, data.count <= 256_000, let event = try? JSONValue.decode(data) else { return }
-        receipts.receive(event)
+        guard !closed, data.count <= 256_000, let raw = try? JSONValue.decode(data), let event = wire.incoming(raw) else { return }
+        if wire.confirmsAppends { receipts.receive(event) }
         switch event["type"].string {
         case "session.started": started = true
         case "session.closed": failure = "The GPT-Live chat ended. Turn the microphone back on to resume."
@@ -155,7 +160,10 @@ final class VoiceLiveTransport: NSObject {
         case "session.output_transcript.delta": mark("spoken_transcript")
         case "session.delegation.created": mark("delegation_received")
         case "error":
-            mark("provider_error")
+            // The code is a fixed identifier; the message goes to the screen only.
+            mark("provider_error_" + event["error"]["code"].string.prefix(60))
+            guard event["error"]["code"] != "context_injection_incomplete" || wire.confirmsAppends else { return }
+            refusal = String(event["error"]["message"].string.prefix(200))
             failure = receipts.failure
         default: break
         }

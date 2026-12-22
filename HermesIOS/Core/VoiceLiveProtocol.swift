@@ -49,6 +49,61 @@ enum VoiceLiveProtocol {
     }
 }
 
+/// What the data channel speaks. An OpenAI key opens the Live API (`session.*` events). A ChatGPT sign-in opens
+/// Codex's call, which rejects those names: Hermes reports it as `protocol: frameless_bidi`. The rest of the app
+/// only knows `session.*`; this translates at the wire, like Hermes' desktop client.
+enum VoiceLiveWire: Equatable {
+    case live, framelessBidi
+
+    init(_ name: String) { self = name == "frameless_bidi" ? .framelessBidi : .live }
+
+    /// Only the Live API names the append a receipt answers.
+    var confirmsAppends: Bool { self == .live }
+
+    func outgoing(_ event: JSONValue) -> [JSONValue] {
+        guard self == .framelessBidi else { return [event] }
+        switch event["type"].string {
+        case "session.commentary.append": return context(event, channel: "speakable")
+        case "session.instructions.append", "session.thinking.append": return context(event, channel: "commentary")
+        case "session.input_audio.mute": return [["type": "input_audio.pause", "event_id": event["event_id"]]]
+        case "session.input_audio.unmute": return [["type": "input_audio.resume", "event_id": event["event_id"]]]
+        default: return [event]
+        }
+    }
+
+    /// nil: an event this app must not act on.
+    func incoming(_ event: JSONValue) -> JSONValue? {
+        guard self == .framelessBidi else { return event }
+        switch event["type"].string {
+        case "input_transcript.added": return transcript("session.input_transcript.delta", event)
+        case "output_transcript.added": return transcript("session.output_transcript.delta", event)
+        case "delegation.created":
+            let item = event["item"]
+            guard item["type"] == "delegation", item["target"] == "client", !item["id"].string.isEmpty else { return nil }
+            return ["type": "session.delegation.created", "offset_ms": event["offset_ms"],
+                    "delegation": ["id": item["id"], "type": "delegation", "target": "client"]]
+        default: return event
+        }
+    }
+
+    private func context(_ event: JSONValue, channel: String) -> [JSONValue] {
+        let delegation = event["delegation_id"].string, id = event["event_id"].string
+        return VoiceLiveProtocol.chunks(event["content"].string).enumerated().map { index, text in
+            var item: [String: JSONValue] = [
+                "type": .string(delegation.isEmpty ? "session.context.append" : "delegation.context.append"),
+                "event_id": .string(index == 0 ? id : "\(id)_\(index)"), "channel": .string(channel),
+                "content": [["type": "input_text", "text": .string(text)]]
+            ]
+            if !delegation.isEmpty { item["delegation_item_id"] = .string(delegation) }
+            return .object(item)
+        }
+    }
+
+    private func transcript(_ type: String, _ event: JSONValue) -> JSONValue {
+        ["type": .string(type), "delta": event["item"]["text"], "start_ms": event["start_ms"], "end_ms": event["end_ms"]]
+    }
+}
+
 struct VoiceLiveTranscript {
     struct Fragment { let role: String; let text: String; let start: Double; let end: Double }
     struct Request { let id: String; let prompt: String; let context: String; let receivedAt: Double }

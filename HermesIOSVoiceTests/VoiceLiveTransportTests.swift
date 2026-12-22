@@ -47,4 +47,38 @@ final class VoiceLiveTransportTests: XCTestCase {
         XCTAssertThrowsError(try transport.send(["type": "session.input_audio.unmute"]))
         transport.close() // Idempotent teardown.
     }
+
+    /// A real call on a ChatGPT sign-in. `HERMES_IOS_LIVE_BRIDGE` is a loopback URL that answers
+    /// `{"sdp"}` like `/api/audio/voice-live/session`. No microphone audio is sent.
+    func testChatGPTSignInCallAcceptsEveryAppCommand() async throws {
+        guard let bridge = ProcessInfo.processInfo.environment["HERMES_IOS_LIVE_BRIDGE"].flatMap(URL.init(string:)) else {
+            throw XCTSkip("Requires a loopback bridge to a real ChatGPT sign-in.")
+        }
+        VoiceLiveTransport.useSilentFixtureAudio()
+        let transport = VoiceLiveTransport()
+        defer { transport.close() }
+        var confirmed: [String] = []
+        transport.onEvent = { confirmed.append($0["type"].string) }
+        try await transport.start(history: []) { body in
+            var request = URLRequest(url: bridge, timeoutInterval: 45)
+            request.httpMethod = "POST"; request.httpBody = try body.data()
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let answer = try JSONValue.decode(data)
+            XCTAssertEqual(answer["protocol"], "frameless_bidi")
+            return answer
+        }
+        try transport.setMuted(false)
+        try transport.send(VoiceLiveProtocol.append("instructions", delegation: nil, content: "Speak English naturally and warmly."))
+        try transport.send(VoiceLiveProtocol.append("commentary", delegation: nil, content: "The test project is on track."))
+        try transport.setMuted(true)
+        // The voice speaks only once the user has asked something, so this checks what the provider confirms.
+        let deadline = Date().addingTimeInterval(15)
+        while !confirmed.contains("input_audio.paused") || confirmed.filter({ $0 == "session.context.appended" }).count < 2 {
+            try transport.check()
+            guard Date() < deadline else { XCTFail("Confirmed: \(confirmed)"); return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertNil(transport.refusal)
+        try transport.check()
+    }
 }

@@ -160,7 +160,8 @@ def make_preview(text, limit: int = PREVIEW_CHARS) -> str:
 
 
 def agent_display_name(home, profile: str) -> str:
-    """ui_meta.hermes-bots.title, else display_name, else the profile name (same order as the app)."""
+    """ui_meta.hermes-bots.title, else display_name, else the profile name (same order as the app).
+    The main agent's profile is called "default"; the app shows it as Hermes."""
     name = ""
     try:
         from hermes_cli.profiles import read_profile_meta
@@ -174,7 +175,7 @@ def agent_display_name(home, profile: str) -> str:
             name = str(bots.get("title") or data.get("display_name") or "").strip()
         except Exception:
             name = ""
-    return truncate(name or profile, AGENT_CHARS)
+    return truncate(name or ("Hermes" if profile == "default" else profile), AGENT_CHARS)
 
 
 # ---------------------------------------------------------------- payload
@@ -1155,7 +1156,7 @@ def report_lost_work(store, alive=None):
     """Hermes restarted during some work: say so instead of leaving a phone waiting for ever."""
     turns, prompts = store.lost_work(alive)
     for row in prompts:
-        agent = agent_display_name(row["home"], row["profile"]) if row["home"] else row["profile"]
+        agent = agent_display_name(row["home"] or ".", row["profile"])
         store.settle_prompt(row["prompt"], True, {"agent": agent})
     for row in turns:
         home = row["home"] or "."

@@ -192,3 +192,52 @@ final class VoiceLiveTests: XCTestCase {
         }
     }
 }
+
+/// Shapes recorded from a real call on a ChatGPT sign-in (2026-12-22).
+extension VoiceLiveTests {
+    func testAPIKeyCallsAreLeftAlone() {
+        let event = VoiceLiveProtocol.append("commentary", delegation: "one", content: "Done.")
+        XCTAssertEqual(VoiceLiveWire("").outgoing(event), [event])
+        XCTAssertEqual(VoiceLiveWire("live").incoming(["type": "delegation.created"]), ["type": "delegation.created"])
+        XCTAssertTrue(VoiceLiveWire("").confirmsAppends)
+        XCTAssertFalse(VoiceLiveWire("frameless_bidi").confirmsAppends)
+    }
+
+    func testChatGPTCallNeverSendsTheNamesItRefuses() {
+        let wire = VoiceLiveWire("frameless_bidi")
+        let reply = wire.outgoing(["type": "session.commentary.append", "event_id": "e", "delegation_id": "item_1", "content": "All passed."])
+        XCTAssertEqual(reply, [["type": "delegation.context.append", "event_id": "e", "delegation_item_id": "item_1", "channel": "speakable",
+                                "content": [["type": "input_text", "text": "All passed."]]]])
+        let instructions = wire.outgoing(["type": "session.instructions.append", "event_id": "i", "delegation_id": .null, "content": "Speak English."])
+        XCTAssertEqual(instructions, [["type": "session.context.append", "event_id": "i", "channel": "commentary",
+                                       "content": [["type": "input_text", "text": "Speak English."]]]])
+        XCTAssertEqual(wire.outgoing(VoiceLiveProtocol.append("thinking", delegation: "item_1", content: "Working.")).first?["channel"], "commentary")
+        XCTAssertEqual(wire.outgoing(["type": "session.input_audio.mute", "event_id": "m"]), [["type": "input_audio.pause", "event_id": "m"]])
+        XCTAssertEqual(wire.outgoing(["type": "session.input_audio.unmute", "event_id": "u"]), [["type": "input_audio.resume", "event_id": "u"]])
+        XCTAssertEqual(wire.outgoing(["type": "session.close"]), [["type": "session.close"]])
+        let long = wire.outgoing(VoiceLiveProtocol.append("commentary", delegation: "item_1", content: String(repeating: "é", count: 500)))
+        XCTAssertEqual(long.map { $0["content"].array[0]["text"].string }.joined(), String(repeating: "é", count: 500))
+        XCTAssertEqual(Set(long.map { $0["event_id"].string }).count, long.count)
+        XCTAssertTrue(long.allSatisfy { $0["content"].array[0]["text"].string.utf8.count <= 480 })
+    }
+
+    func testChatGPTCallBecomesOneRequestForHermes() throws {
+        let wire = VoiceLiveWire("frameless_bidi")
+        var transcript = VoiceLiveTranscript()
+        let events: [JSONValue] = [
+            ["type": "input_transcript.added", "start_ms": 4000, "end_ms": 4200, "item": ["id": "a", "type": "input_transcript", "text": " Check"]],
+            ["type": "turn.created", "turn": ["id": "t", "role": "user", "transcript": " Check"]],
+            ["type": "input_transcript.added", "start_ms": 4200, "end_ms": 5000, "item": ["id": "b", "type": "input_transcript", "text": " the project"]],
+            ["type": "turn.delta", "delta": " the project", "turn_id": "t"],
+            ["type": "delegation.created", "offset_ms": 5200, "item": ["id": "item_1", "type": "delegation", "target": "client"]],
+            ["type": "delegation.created", "offset_ms": 5200, "item": ["id": "item_2", "type": "delegation", "target": "server"]],
+            ["type": "output_transcript.added", "start_ms": 5400, "end_ms": 5600, "item": ["id": "c", "type": "output_transcript", "text": " I’ll check."]]
+        ]
+        for event in events.compactMap(wire.incoming) { _ = transcript.receive(event, now: 10) }
+        let request = try XCTUnwrap(transcript.nextRequest(now: 11))
+        XCTAssertEqual(request.id, "item_1")
+        XCTAssertEqual(request.prompt, "Check the project")
+        XCTAssertNil(try transcript.nextRequest(now: 20))
+        XCTAssertEqual(transcript.turns.last?.text, " I’ll check.")
+    }
+}
