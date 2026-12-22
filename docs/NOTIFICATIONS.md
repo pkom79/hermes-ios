@@ -17,6 +17,7 @@ Hermes runs on the Mac and sends the alert through Apple's push service (APNs). 
 - Approvals and questions reach every phone that turned alerts on. A phone that didn't start the work hears 20 seconds later.
 - Reply alerts go only to the phone that is waiting for the reply. The app announces each submission with `PUT /expected` and withdraws it when the message is cancelled, edited or rejected.
 - Routine results can be turned off per phone (**Notifications → Routine results**).
+- An update that an agent files in its own chat without a turn (the notice-view plugin calls `notify_update`) alerts once and follows the same choice.
 
 ## Approve or deny from the alert
 

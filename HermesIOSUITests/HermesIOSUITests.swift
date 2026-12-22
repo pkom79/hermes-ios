@@ -710,28 +710,43 @@ final class HermesIOSUITests: XCTestCase {
         XCTAssertTrue(app.textFields["chat-composer"].waitForExistence(timeout: 40))
         app.buttons["New chat"].tap()
         let composer = app.textFields["chat-composer"]
-        composer.tap()
-        if let previous = composer.value as? String, previous.contains("Brouillon privé GPT-Live") {
-            composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count))
-        }
-        composer.typeText("Brouillon privé GPT-Live")
-        app.buttons["voice-mode"].tap()
+        startCall(app, clearing: composer)
         XCTAssertTrue(app.staticTexts["Listening"].waitForExistence(timeout: 40))
         XCTAssertTrue(app.staticTexts["Speaking"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["voice-transcript-toggle"].exists)
         XCTAssertFalse(app.otherElements["voice-error"].exists)
         app.buttons["voice-listen"].tap()
-        XCTAssertTrue(app.staticTexts["Muted"].waitForExistence(timeout: 5))
+        // GPT-Live finishes the sentence it is saying before the status changes.
+        XCTAssertTrue(app.staticTexts["Muted"].waitForExistence(timeout: 30))
         capture("60-gpt-live-stone")
         app.buttons["return-to-chat"].tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
-        XCTAssertEqual(composer.value as? String, "Brouillon privé GPT-Live")
         // The header may reuse the first user message as the conversation title.
         XCTAssertEqual(app.scrollViews.staticTexts.matching(identifier: "Bonjour Hermes, résume mon projet en français.").count, 1)
         app.buttons["voice-mode"].tap()
         XCTAssertTrue(app.buttons["voice-engine"].waitForExistence(timeout: 5))
         app.buttons["return-to-chat"].tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        expectOnlyMyDraft("Brouillon privé GPT-Live", in: app, composer: composer)
+    }
+
+    /// The call button takes Send's place only while the field is empty.
+    private func startCall(_ app: XCUIApplication, clearing composer: XCUIElement) {
+        let voice = app.buttons["voice-mode"]
+        if !voice.waitForExistence(timeout: 5), let left = composer.value as? String {
+            composer.tap()
+            composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: left.count))
+        }
+        XCTAssertTrue(voice.waitForExistence(timeout: 5))
+        voice.tap()
+    }
+
+    /// Nothing said during a call lands in the field, and a draft typed after it stays exactly as typed.
+    private func expectOnlyMyDraft(_ draft: String, in app: XCUIApplication, composer: XCUIElement) {
+        XCTAssertTrue(app.buttons["voice-mode"].waitForExistence(timeout: 5), "the field is empty after a call")
+        composer.tap(); composer.typeText(draft)
+        XCTAssertEqual(composer.value as? String, draft)
+        XCTAssertTrue(app.buttons["send-message"].waitForExistence(timeout: 5))
     }
 
     func testNativeHandsFreeVoiceConversation() throws {
@@ -743,8 +758,7 @@ final class HermesIOSUITests: XCTestCase {
         waitUntilConnected(timeout: 40)
         app.buttons["New chat"].tap()
         let composer = app.textFields["chat-composer"]
-        composer.tap(); composer.typeText("Mon brouillon reste privé")
-        app.buttons["voice-mode"].tap()
+        startCall(app, clearing: composer)
         let listening = app.staticTexts["Listening"]
         let speaking = app.staticTexts["Speaking"]
         XCTAssertTrue(listening.waitForExistence(timeout: 20))
@@ -766,7 +780,7 @@ final class HermesIOSUITests: XCTestCase {
         capture("44-voice-muted")
         app.buttons["return-to-chat"].tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
-        XCTAssertEqual(composer.value as? String, "Mon brouillon reste privé")
+        expectOnlyMyDraft("Mon brouillon reste privé", in: app, composer: composer)
         XCTAssertFalse(app.staticTexts["Not received"].exists)
     }
 

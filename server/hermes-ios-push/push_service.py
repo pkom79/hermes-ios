@@ -1152,6 +1152,14 @@ def on_session_prompt_settled(*, session_id="", prompt_id="", reason="", **kwarg
     return None
 
 
+def notify_update(home, profile, session, submission, text):
+    """An agent wrote an update in its main chat without a turn there (the notice-view plugin files it)."""
+    content = {"agent": agent_display_name(home, profile), "conversation": conversation_info(home, session)[1],
+               "preview": make_preview(text)}
+    event = str(uuid.uuid5(uuid.NAMESPACE_URL, f"hermes-ios:update:{profile}:{submission}"))
+    return _store_at(data_home()).enqueue(event, profile, session, "routine", content)
+
+
 def report_lost_work(store, alive=None):
     """Hermes restarted during some work: say so instead of leaving a phone waiting for ever."""
     turns, prompts = store.lost_work(alive)
