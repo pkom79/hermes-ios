@@ -134,7 +134,7 @@ The probe creates and triggers its own routine, follows the native run's exact p
 
 Start a disposable fixture with a new home, `--port 19149 --model-port 19250`. Run the native speech contract with `HERMES_TEST_BASE=http://127.0.0.1:19149 python scripts/check_speech_stream_contract.py`. On a dedicated simulator, use scheme `HermesIOSIntegration` for:
 
-- `testNativeHandsFreeVoiceConversation`: 18 seconds of initial silence, two automatically submitted/spoken turns without a send gesture, microphone mute, expandable transcript and preserved written draft.
+- `testNativeHandsFreeVoiceConversation`: 18 seconds of initial silence, two automatically submitted/spoken turns without a send gesture, microphone mute, and a message field that stays empty until you type in it.
 - `testNativeVoiceBargeInAndNextTurn`: microphone activity over the first playback, immediate local audio interruption, native agent interruption and a second completed response.
 - `testNativeVoiceCanCloseAndReopenWithoutLateCapture`: rapid close/reopen, no late submitted utterance and an immediately usable chat.
 
@@ -156,7 +156,7 @@ HERMES_TEST_BASE=http://127.0.0.1:19159 python scripts/check_voice_live_contract
 
 The checkout must include native `/api/audio/voice-live/status` and `/api/audio/voice-live/session` (tested at `7d7fe0043e`, routes unchanged in 0.21.7). The contract probe checks authentication, secret-free status/SDP responses, partial Stone configuration updates, real WebRTC events and native Hermes turns for research and studio profiles. It does not prove the real OpenAI service's quality or latency.
 
-`testNativeGPTLiveDelegationAndReopen` in `HermesIOSIntegration` connects to port 19159 on a dedicated simulator. Grant microphone access to `org.hermesios.HermesIOS` with `simctl privacy <simulator-id> grant microphone org.hermesios.HermesIOS`. The DEBUG-only `--live-transport-fixture` flag disables WebRTC hardware audio only for a loopback connection, avoiding the iOS 27 simulator audio-device initialization failure. SDP and the data channel remain real; microphone/speaker behavior is not established by this fixture. Release has no such flag. It verifies captions, delegated reply, duplicate suppression, mute, preserved typed draft and immediate close after reopening. Do not run concurrent UI tests on that simulator.
+`testNativeGPTLiveDelegationAndReopen` in `HermesIOSIntegration` connects to port 19159 on a dedicated simulator. Grant microphone access to `org.hermesios.HermesIOS` with `simctl privacy <simulator-id> grant microphone org.hermesios.HermesIOS`. The DEBUG-only `--live-transport-fixture` flag disables WebRTC hardware audio only for a loopback connection, avoiding the iOS 27 simulator audio-device initialization failure. SDP and the data channel remain real; microphone/speaker behavior is not established by this fixture. Release has no such flag. It verifies captions, delegated reply, duplicate suppression, mute, immediate close after reopening and a message field that nothing said in the call reaches. Do not run concurrent UI tests on that simulator.
 
 `HermesIOSVoiceTests/VoiceLiveTransportTests` is an app-hosted integration test for the native WebRTC transport without UI automation. It uses the same loopback fixture and silent hardware boundary, checks audio/data SDP sections and CRLF, waits for session.started and delegation, exchanges commentary, then verifies mute and idempotent close. It is only included in HermesIOSIntegration.
 

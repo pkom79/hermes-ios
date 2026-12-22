@@ -1233,6 +1233,17 @@ class LiveHooks(LiveFixture):
         self.begin('hello', turn='T2'); self.end(turn='T2')
         self.assertEqual(len(self.alerts()), 2, 'the waiting message was not used up by the routine')
 
+    def test_an_update_filed_in_the_chat_alerts_once_and_respects_the_routines_choice(self):
+        second = str(uuid.uuid4()).upper()
+        self.store.register(second, self.connection, 'cd' * 32, 'sandbox', KEY, routines=False)
+        with mock.patch.object(push, 'conversation_info', lambda home, sid: ('local', 'Bot Chat')), \
+                mock.patch.object(push, '_store_at', lambda home: self.store):
+            for submission in ('S1', 'S1', 'S2'):
+                push.notify_update(Path('.'), 'default', 'sess-1', submission, '**Two stores** need you.')
+        rows = self.alerts()
+        self.assertEqual([r['installation'] for r in rows], [self.installation] * 2, 'one alert per update')
+        self.assertIn('Two stores', self.clear(rows[0])['preview'])
+
     def test_conversations_a_phone_cannot_open_never_alert(self):
         for number, source in enumerate(('cron', 'subagent', 'oneshot', 'api_server', '')):
             self.expect(f'M{number}'); self.begin(turn=f'T{number}'); self.end(turn=f'T{number}', source=source)
