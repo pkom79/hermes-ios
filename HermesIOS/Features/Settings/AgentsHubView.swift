@@ -20,7 +20,7 @@ struct AgentsHubView: View {
     private var canAct: Bool { app.demo || app.state == .connected }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Search profiles…")
             Section {
                 ForEach(agents) { agent in
@@ -138,7 +138,7 @@ struct AgentIdentityView: View {
     private var isCurrent: Bool { app.profile == name }
 
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 HStack(spacing: 14) {
                     AgentAvatar(name: name, size: 52)
@@ -252,7 +252,7 @@ private struct AccountsAgentCreator: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 Section {
                     TextField("Profile name (e.g. researcher)", text: $name).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("His role, in a few words", text: $detail, axis: .vertical).lineLimit(2...4)

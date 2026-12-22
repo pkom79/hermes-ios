@@ -131,13 +131,25 @@ public struct Transcript: Sendable {
             && ["cancelled", "steered"].contains(payload["outcome"].string)
     }
 
+    /// Drops the current approval. One whose time ran out stays visible as expired: silence never approves anything.
+    private mutating func replaceApproval(_ next: JSONValue?) {
+        if let old = approval, old["request_id"] != next?["request_id"] {
+            let deadline = old["deadline_at"].double
+            // Two seconds of tolerance between the clocks of the phone and the server.
+            let lapsed = deadline > 0 && Date().timeIntervalSince1970 >= deadline - 2
+            if lapsed, answeredApproval != old["request_id"].string { expiredApproval = old }
+        }
+        if next != nil { expiredApproval = nil }
+        approval = next
+    }
+
     private mutating func projectPrompts() {
         if approval?["rpc_id"].isNull != false {
-            approval = pendingPrompts.first { $0["kind"].string == "approval" }.map { item in
+            replaceApproval(pendingPrompts.first { $0["kind"].string == "approval" }.map { item in
                 var fields = item.object
                 fields["request_id"] = item["prompt_id"]
                 return .object(fields)
-            }
+            })
         }
         if clarification?["rpc_id"].isNull != false {
             clarification = pendingPrompts.first { $0["kind"].string == "clarify" }.map { item in
@@ -170,6 +182,10 @@ public struct Transcript: Sendable {
     public var running = false
     public var activity: String?
     public var approval: JSONValue?
+    /// The last approval request that ran out of time, until the next run or a tap clears it.
+    public var expiredApproval: JSONValue?
+    /// The request answered on this phone, so a late answer is never shown as expired.
+    public var answeredApproval: String?
     public var clarification: JSONValue?
     public var credential: JSONValue?
     public var failure: String?
@@ -235,7 +251,7 @@ public struct Transcript: Sendable {
             if !p["prompt_id"].string.isEmpty { settlePrompt(p["prompt_id"].string) }
         case "message.start":
             executionGeneration = event["execution_generation"].isNull ? nil : event["execution_generation"].int
-            toolSteps = []
+            toolSteps = []; expiredApproval = nil
             running = true; failure = nil; activity = "Thinking…"
         case "message.delta":
             guard !p["text"].string.isEmpty else { return }
@@ -258,14 +274,14 @@ public struct Transcript: Sendable {
             } else if !text.isEmpty, messages.last?.text != text || messages.last?.role != "assistant" {
                 messages.append(.init(role: "assistant", text: text))
             }
-            running = false; activity = nil; approval = nil; clarification = nil; credential = nil
+            running = false; activity = nil; replaceApproval(nil); clarification = nil; credential = nil
             finishOpenTools()
             if p["status"].string == "error" { failure = p["error"].string }
         case "thinking.delta", "reasoning.delta":
             running = true; activity = "Thinking…"
         case "tool.start", "tool.generating":
             running = true
-            activity = p["name"].string.isEmpty ? "Use a tool…" : p["name"].string
+            activity = p["name"].string.isEmpty ? "Using a tool…" : p["name"].string
             if event["type"].string == "tool.start" { updateTool(p, completed: false) }
         case "tool.complete":
             updateTool(p, completed: true)
@@ -418,7 +434,7 @@ public struct Transcript: Sendable {
         messages = projected
         guard carriesState else { return }
         // Live prompts come from server requests (rpc_id); a snapshot only refreshes the queue copy.
-        if approval?["rpc_id"].isNull != false { approval = payload["pending_approval"].isNull ? nil : payload["pending_approval"] }
+        if approval?["rpc_id"].isNull != false { replaceApproval(payload["pending_approval"].isNull ? nil : payload["pending_approval"]) }
         restoreControls(payload)
         activity = running ? "In progress…" : nil
         if !inflight["error"].string.isEmpty { failure = inflight["error"].string }

@@ -65,10 +65,12 @@
 		6791B4012468C461CA03A0D3 /* AgentSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C1CA4BD09AAD37D7D849AF6 /* AgentSettingsView.swift */; };
 		67C754CC229DCAB172A48748 /* ConfigFieldRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3356B2AA5CDED860A54BD12A /* ConfigFieldRow.swift */; };
 		67D1D9310384B74414E2E884 /* HermesActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13A78B874AD786825A250979 /* HermesActivityAttributes.swift */; };
+		69ABC9E133616D3FBB5DD264 /* ChatTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83123D73113AFB0E93CD534A /* ChatTabs.swift */; };
 		6BFB8C889762F2E5B4F1571F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3CF3A3E8B03FC0663B7C6FA0 /* Assets.xcassets */; };
 		6E1D84376F9131F849773102 /* instant.pcm in Resources */ = {isa = PBXBuildFile; fileRef = 59BEB0EAB17FDB28F14A85B2 /* instant.pcm */; };
 		73B2167D11DF44147AD7EC05 /* VoiceStreams.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FA5B594D96A6A55C14D98BA /* VoiceStreams.swift */; };
 		74ADD1F5F4D02FD113440A5E /* NotificationEnvelope.swift in Sources */ = {isa = PBXBuildFile; fileRef = E42A71A430869150B40B16D6 /* NotificationEnvelope.swift */; };
+		79CDAD14F9BA049843336E84 /* NowSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7E3E355163F5B7389CAE677 /* NowSection.swift */; };
 		7A1CAA77F2D007BB7301D686 /* PluginsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EAF91D4EE15D71A06822725 /* PluginsSettingsView.swift */; };
 		7A86A29B3033EB4330917E7A /* HermesActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13A78B874AD786825A250979 /* HermesActivityAttributes.swift */; };
 		7ACCDB18EF5DBB5BBBF62B27 /* AppModel+Agents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48D4017284964C3E51841CFB /* AppModel+Agents.swift */; };
@@ -122,6 +124,7 @@
 		C767CFA0BE1B9B44C5CF7399 /* NorivenFinanceWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A330062E815C996DC29C9E8 /* NorivenFinanceWidget.swift */; };
 		C87C5E2A7A4031795423E7C0 /* VoiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F25C8AEBDE66DBDA9B9AF8D4 /* VoiceSettingsView.swift */; };
 		CE079D497EBE915D4F454CF1 /* VoiceBargeIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD8B320D314E6D15DCC251E2 /* VoiceBargeIn.swift */; };
+		D0F6F882D04A4AF5576118AE /* MessageDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7E7DCA1A9C31FB6E1A4FBB3 /* MessageDelivery.swift */; };
 		D2706B9E5FAAF01E6ACAA0AE /* AppModel+SideChats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ECC5111970D8D2E98ED2012 /* AppModel+SideChats.swift */; };
 		D4431BD400879D502BDD748A /* VoiceSamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = 753087B8E41F0A5AED4D3DC0 /* VoiceSamples.swift */; };
 		D5A28AE3E671EF121993E660 /* HermesIOSWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0950720749BFDC7C3C5A89A9 /* HermesIOSWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -273,6 +276,7 @@
 		7C4FC914201C38D1A165638D /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
 		7F6FE9D7F1FBAB1A65EDA562 /* HermesHTTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesHTTP.swift; sourceTree = "<group>"; };
 		822A0F79B3F70A984E919579 /* SideChats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SideChats.swift; sourceTree = "<group>"; };
+		83123D73113AFB0E93CD534A /* ChatTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTabs.swift; sourceTree = "<group>"; };
 		84AB8BE36899D0792923E2F3 /* ConnectionProblem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionProblem.swift; sourceTree = "<group>"; };
 		851E43F4DDB4C85BF0F4C3EB /* NativeToolSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeToolSession.swift; sourceTree = "<group>"; };
 		8659E5441FEDEAF35AA3E772 /* HermesIOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HermesIOS.entitlements; sourceTree = "<group>"; };
@@ -305,6 +309,8 @@
 		BDD3296733D90E0C59590E48 /* SkillEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillEditorView.swift; sourceTree = "<group>"; };
 		BFB1DB514EF6A36E1A2334FF /* HermesIOSWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesIOSWidgetsBundle.swift; sourceTree = "<group>"; };
 		C090E451DBD450770375EC1E /* StreamingTranscriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingTranscriber.swift; sourceTree = "<group>"; };
+		C7E3E355163F5B7389CAE677 /* NowSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowSection.swift; sourceTree = "<group>"; };
+		C7E7DCA1A9C31FB6E1A4FBB3 /* MessageDelivery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageDelivery.swift; sourceTree = "<group>"; };
 		C910078020A4AF8014712019 /* HistoryRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryRequests.swift; sourceTree = "<group>"; };
 		CE92F3CCA9C168E1636289CF /* regarde.pcm */ = {isa = PBXFileReference; path = regarde.pcm; sourceTree = "<group>"; };
 		CEAB709D8C5E3108719E06C0 /* HermesLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesLiveActivity.swift; sourceTree = "<group>"; };
@@ -471,7 +477,9 @@
 				8B989A6021842DF3745AC235 /* ChatComposer.swift */,
 				6DFB43B3E8A94574E7859F89 /* ChatHeader.swift */,
 				CF7E91170403F14C2AEA4311 /* ChatRequestCards.swift */,
+				83123D73113AFB0E93CD534A /* ChatTabs.swift */,
 				B1B95AADFCA8B42EAEAAFECD /* ChatTranscriptView.swift */,
+				C7E7DCA1A9C31FB6E1A4FBB3 /* MessageDelivery.swift */,
 				92EA737BB97E4CF62A842054 /* SideChatsView.swift */,
 				6FAEB51BF7CB93721DD548A2 /* TurnStatus.swift */,
 			);
@@ -545,6 +553,7 @@
 				4140F253F6342BD71320743C /* MenuView.swift */,
 				851E43F4DDB4C85BF0F4C3EB /* NativeToolSession.swift */,
 				70C3D4CBCE21007427CF5346 /* NotificationsView.swift */,
+				C7E3E355163F5B7389CAE677 /* NowSection.swift */,
 				2C4EE51D78FA0482C1CE5323 /* OnboardingView.swift */,
 				9FE8B5391134DE1081572A11 /* OrbView.swift */,
 				87974C486547A508B8622998 /* PhoneAudio.swift */,
@@ -847,6 +856,7 @@
 				3C71872B6874298E0B73C4F5 /* ChatHeader.swift in Sources */,
 				02E9FD6AC902DE453BB27C28 /* ChatMarkdown.swift in Sources */,
 				05CE3F5ED070F71DF1B114CD /* ChatRequestCards.swift in Sources */,
+				69ABC9E133616D3FBB5DD264 /* ChatTabs.swift in Sources */,
 				96BB901CF1D7F75F57E206A4 /* ChatTranscriptView.swift in Sources */,
 				A126D118743D5F3FB318EC9F /* ChatView.swift in Sources */,
 				67C754CC229DCAB172A48748 /* ConfigFieldRow.swift in Sources */,
@@ -874,6 +884,7 @@
 				2447BF28A55D3BB3FF00FF45 /* LocalSpeech.swift in Sources */,
 				E3BDA5080F70B105FDDA04F3 /* MarkdownText.swift in Sources */,
 				A65B1AFBDE1BEE9C71B20D2A /* MenuView.swift in Sources */,
+				D0F6F882D04A4AF5576118AE /* MessageDelivery.swift in Sources */,
 				11258E6C86A1C839693F1627 /* MessagingSettingsView.swift in Sources */,
 				5FD563394AA5347A5CB87C77 /* ModelSettingsView.swift in Sources */,
 				C64A73C0EABAD25C4AB4E961 /* Models.swift in Sources */,
@@ -885,6 +896,7 @@
 				640AC38B22A3A2B0CE25B33E /* NotificationKeyStore.swift in Sources */,
 				EDFED7945B1D19ACE1FDBC32 /* NotificationTarget.swift in Sources */,
 				7D8C3F7C47D12C3797098D52 /* NotificationsView.swift in Sources */,
+				79CDAD14F9BA049843336E84 /* NowSection.swift in Sources */,
 				B4F7674BD7E40625FFA1833A /* OnboardingView.swift in Sources */,
 				2DFA705484B15701021AC6AF /* OrbView.swift in Sources */,
 				7EFE62313F42242EB94E4FA3 /* PhoneAudio.swift in Sources */,

@@ -55,7 +55,7 @@ struct ModelPickerView: View {
     }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Search for a model")
             Section {
                 Text(footnote).font(.subheadline).foregroundStyle(.secondary)
@@ -184,7 +184,7 @@ struct MainModelSettingsView: View {
     private var capabilities: JSONValue { store.providers.first { $0["slug"].string == provider }?["capabilities"][model] ?? .null }
 
     var body: some View {
-        List {
+        AppList {
             Section {
                 HStack(spacing: 14) {
                     Image(systemName: "shippingbox").font(.title2).foregroundStyle(AppTheme.accent).accessibilityHidden(true)
@@ -230,7 +230,7 @@ struct FallbackModelsView: View {
     private var routes: [FallbackRoute] { FallbackRoute.parse(store.value("fallback_providers")) }
 
     var body: some View {
-        List {
+        AppList {
             Section { Text("If the default model fails, Hermes tries these providers and models in order.").font(.subheadline).foregroundStyle(.secondary) }
             SettingsFeedback(store: store)
             Section("Test command") {
@@ -310,7 +310,7 @@ struct AuxiliaryModelsView: View {
     }
 
     var body: some View {
-        List {
+        AppList {
             Section { Text("Support tasks run on the default main model. Assign a dedicated model to any task to replace it.").font(.subheadline).foregroundStyle(.secondary) }
             SettingsFeedback(store: store)
             Section {
@@ -377,7 +377,7 @@ struct AuxTaskDetailView: View {
     }
 
     var body: some View {
-        List {
+        AppList {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(AuxiliaryTasks.hint(task, server: route.server)).font(.subheadline).foregroundStyle(.secondary)
@@ -429,7 +429,7 @@ struct MoASettingsView: View {
     }
 
     var body: some View {
-        List {
+        AppList {
             Section { Text("Named presets that appear as models at the Mixture of Agents provider. L的agregator is the active model: it executes each step and its provider charges almost all the cost. Reference models give one notice once per turn.").font(.subheadline).foregroundStyle(.secondary) }
             SettingsFeedback(store: store)
             if moa.isNull && store.error == nil { SkeletonRows(count: 3, avatar: false) }

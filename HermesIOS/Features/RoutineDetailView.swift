@@ -35,7 +35,7 @@ struct RoutineDetailView: View {
     }
 
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 Label(jobMissing ? "Routine not saved" : (completed ? "Completed" : (paused ? "Paused" : "Active on Hermes")), systemImage: jobMissing ? "tray" : (completed ? "checkmark.circle" : (paused ? "pause.circle" : "clock")))
                     .foregroundStyle(jobMissing || paused ? Color.secondary : AppTheme.accent)

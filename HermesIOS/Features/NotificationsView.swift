@@ -4,7 +4,7 @@ struct NotificationsView: View {
     let connections: [SavedConnection]
     @State private var push = PushNotifications.shared
     var body: some View {
-        List {
+        AppList {
             Section {
                 Label("Find the right thread", systemImage: "bell.badge")
                     .font(.headline).padding(.vertical, 6)

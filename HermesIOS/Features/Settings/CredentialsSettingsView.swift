@@ -44,7 +44,7 @@ struct CredentialsSettingsView: View {
     private var eleven: AccountsCredential? { store.rows["ELEVENLABS_API_KEY"] }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Find a key")
             if app.demo { AccountsDemoNotice() }
             AccountsScopeSection(app: app, profile: $scope, note: Accounts.scopeNote(profileTitle))
@@ -223,7 +223,7 @@ private struct AccountsCustomKeySheet: View {
     private var valid: Bool { Accounts.validEnvName(name) }
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 Section {
                     TextField("p. ex. MY_SERVICE_API_KEY", text: $name).textInputAutocapitalization(.characters).autocorrectionDisabled()
                         .font(.body.monospaced())

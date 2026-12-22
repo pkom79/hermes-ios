@@ -531,6 +531,14 @@ final class AppModel {
         startReconnect()
     }
 
+    /// Skips the pause between two attempts. After a sign-in error only new credentials help.
+    func reconnectNow() {
+        guard state != .connected, state != .signInRequired, reconnectTask == nil || reconnectWaiting else { return }
+        reconnectTask?.cancel(); reconnectTask = nil; reconnectWaiting = false
+        socket?.close()
+        startReconnect()
+    }
+
     func startReconnect() {
         guard connectionWanted, !demo, http != nil, reconnectTask == nil else { return }
         let generation = connectionGeneration
@@ -622,6 +630,7 @@ final class AppModel {
             clearDeliveredForSelected()
             if state != .connected, !sending { startReconnect() }
             suspendTask?.cancel(); suspendTask = nil
+            refreshBoardSoon()
             LiveActivities.shared.endReply(quiet: true)
         } else {
             let lease = BackgroundLease(name: "Save Hermes conversation")
@@ -1081,6 +1090,7 @@ final class AppModel {
         guard let selected, let socket else { return false }
         guard request["choices"].array.contains(.string(choice)) else { return false }
         let generation = selectionGeneration
+        transcript.answeredApproval = request["request_id"].string
         do {
             if !request["prompt_id"].string.isEmpty {
                 let result = try await socket.call("approval.respond", ["session_id": .string(selected.runtimeID), "prompt_id": request["prompt_id"], "execution_generation": request["execution_generation"], "choice": .string(choice)], sessionProfile: selected.profile)
@@ -1092,12 +1102,15 @@ final class AppModel {
                 let result = try await socket.call("approval.respond", ["session_id": .string(selected.runtimeID), "request_id": request["request_id"], "choice": .string(choice)], sessionProfile: selected.profile)
                 guard result["resolved"].int > 0 || result["resolved"].bool else {
                     if generation == selectionGeneration, transcript.approval?["request_id"] == request["request_id"] { transcript.approval = nil }
-                    throw RPCFailure("This demand is no longer active.")
+                    throw RPCFailure("This request is no longer active. Nothing was approved.")
                 }
                 if generation == selectionGeneration, transcript.approval?["request_id"] == request["request_id"] { transcript.approval = nil }
             }
             return true
-        } catch { notice = error.localizedDescription; return false }
+        } catch {
+            if generation == selectionGeneration { transcript.answeredApproval = nil }
+            notice = error.localizedDescription; return false
+        }
     }
 
     @discardableResult func answerClarification(_ text: String, request: JSONValue, qid: String? = nil) async -> Bool {

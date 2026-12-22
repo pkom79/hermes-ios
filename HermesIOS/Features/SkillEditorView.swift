@@ -13,7 +13,7 @@ struct SkillEditorView: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 if skill == nil { AppSegmented(title: "Add", selection: $mode, options: [(value: "write", label: "Write"), (value: "install", label: "Install")]) }
                 if mode == "install" {
                     TextField("Source or ID of the skill", text: $source).textInputAutocapitalization(.never).autocorrectionDisabled()

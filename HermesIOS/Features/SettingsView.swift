@@ -8,7 +8,7 @@ struct ConnectionsView: View {
     @State private var removing: SavedConnection?
     @State private var guide = false
     var body: some View {
-        List {
+        AppList {
             Section {
                 ForEach(model.connections) { connection in
                     VStack(alignment: .leading, spacing: 9) {
@@ -60,7 +60,7 @@ struct ConnectionsView: View {
 struct AboutView: View {
     let model: AppModel
     var body: some View {
-        List {
+        AppList {
             Section {
                 HStack(spacing: 17) {
                     AgentMark(size: 48)

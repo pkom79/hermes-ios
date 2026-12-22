@@ -33,7 +33,7 @@ struct PluginsSettingsView: View {
     }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Find an extension")
             if app.demo { AccountsDemoNotice() }
             AccountsScopeSection(app: app, profile: $scope,
@@ -111,7 +111,7 @@ private struct AccountsPluginDetail: View {
     private var removable: Bool { !["bundled", "entrypoint"].contains(row["source"].string) }
 
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(name).font(.headline)
@@ -266,7 +266,7 @@ private struct AccountsPluginCatalog: View {
     private var validPin: Bool { pin.isEmpty || (pin.count == 40 && pin.allSatisfy(\.isHexDigit)) }
 
     var body: some View {
-        List {
+        AppList {
             Section { Text("Install only sources of trust. Hermes catalog entries are installed from their verified commit.").font(.caption).foregroundStyle(.secondary) }
             ToolFeedback(tools: tools)
             if let result { Section { Label(result, systemImage: "info.circle").font(.subheadline) } }

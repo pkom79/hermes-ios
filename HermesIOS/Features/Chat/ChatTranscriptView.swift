@@ -35,7 +35,7 @@ struct ChatTranscriptView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 27) {
                         LazyVStack(alignment: .leading, spacing: 27) {
-                            MessageHistory(messages: history, agent: agent, profileName: model.profile)
+                            MessageHistory(messages: history, agent: agent, profileName: model.profile, model: model)
                             // Its own identity namespace: reusing the message id here would make the
                             // lazy stack keep this row once the message settles into the history, and
                             // a completed turn recovered in one batch would stay at its first token.
@@ -58,13 +58,15 @@ struct ChatTranscriptView: View {
                                 Label(failure, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(AppTheme.accent)
                             }
                             if let approval = transcript.approval {
-                                ApprovalCard(payload: approval, model: model).equatable().id(approval["rpc_id"].string + approval["request_id"].string)
+                                ApprovalCard(payload: approval, agent: agent, model: model).equatable().id(approval["rpc_id"].string + approval["request_id"].string)
+                            } else if let expired = transcript.expiredApproval {
+                                ExpiredApprovalCard(command: expired["command"].string) { model.transcript.expiredApproval = nil }
                             }
                             if let clarification = transcript.clarification, ClarificationCard.hasPendingQuestions(clarification) {
-                                ClarificationCard(payload: clarification, model: model).equatable().id(clarification["rpc_id"].string + clarification["request_id"].string)
+                                ClarificationCard(payload: clarification, agent: agent, model: model).equatable().id(clarification["rpc_id"].string + clarification["request_id"].string)
                             }
                             if let credential = transcript.credential {
-                                CredentialCard(payload: credential, model: model).equatable().id(credential["rpc_id"].string + credential["request_id"].string)
+                                CredentialCard(payload: credential, agent: agent, model: model).equatable().id(credential["rpc_id"].string + credential["request_id"].string)
                             }
                         }
                         // Outside the lazy stack so it always reports its position, even far from the end.
@@ -97,7 +99,7 @@ struct ChatTranscriptView: View {
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if !pinnedToBottom {
-                        RoundButton(symbol: "arrow.down", label: "Last message") {
+                        RoundButton(symbol: "arrow.down", label: "Latest message") {
                             pinnedToBottom = true
                             follower.didScroll()
                             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
@@ -165,9 +167,15 @@ private struct MessageHistory: View, Equatable {
     let messages: [ChatMessage]
     let agent: String
     let profileName: String
+    let model: AppModel
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.model === rhs.model && lhs.agent == rhs.agent && lhs.profileName == rhs.profileName && lhs.messages == rhs.messages
+    }
+
     var body: some View {
         ForEach(messages) { message in
-            MessageView(message: message, agent: agent, profileName: profileName)
+            MessageView(message: message, agent: agent, profileName: profileName, model: model)
                 .equatable().id(message.id)
         }
     }
@@ -191,9 +199,9 @@ private struct ActivityRow: View, Equatable {
                 .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
                 .accessibilityHidden(true)
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(sending ? "Transmission to Hermes…"
+                Text(sending ? "Sending to Hermes…"
                      : connected && waitingFrom.map { context.date >= $0 } == true
-                     ? "Waiting for the model's answer…" : title)
+                     ? "Waiting for the model’s answer…" : title)
                     .lineLimit(2)
             }
         }.font(.caption).foregroundStyle(.secondary).padding(.leading, 2)
@@ -216,7 +224,7 @@ private struct ToolActivityView: View, Equatable {
                     Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption2)
                 }.font(.caption).foregroundStyle(.secondary).frame(minHeight: 44)
             }.buttonStyle(.plain).accessibilityLabel("Tool activity")
-                .accessibilityValue(expanded ? "Expanded" : "Reduced").accessibilityIdentifier("tool-activity")
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed").accessibilityIdentifier("tool-activity")
             if expanded {
                 ForEach(steps) { step in
                     HStack(alignment: .firstTextBaseline, spacing: 9) {
@@ -249,29 +257,29 @@ private struct EmptyChatView: View {
     var body: some View {
         let recent = model.sessions.filter { $0.profile == model.profile && $0.id != model.selected?.storedID }
             .sorted { $0.updated > $1.updated }.prefix(2)
+        let blocked = opening || model.sending || model.voiceActive
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 let name = Bundle.main.object(forInfoDictionaryKey: "WorkspaceName") as? String ?? ""
                 WorkspaceBanner(title: name.isEmpty ? greeting : greeting + ",\n" + name, subtitle: "How can I help today?")
-                section("Start a chat")
+                if !model.demo {
+                    NowSection(model: model, open: { row in open(row.conversation) }, blocked: blocked).padding(.top, 24)
+                }
+                section("Start a chat with \(model.agent?.title ?? "Hermes")")
                 idea("Plan my day", "sun.max", "Help me plan my day around my calendar and priorities.")
                 idea("Catch up on email", "envelope", "Summarize my unread email and flag anything that needs a reply.")
                 idea("Find time for a meeting", "calendar", "Find open times on my calendar for a meeting this week.")
                 if !recent.isEmpty {
-                    section("Recent")
+                    section("Recent with \(model.agent?.title ?? "Hermes")")
                     ForEach(recent) { chat in
-                        Button {
-                            guard !opening else { return }
-                            opening = true
-                            Task { await model.openConversation(chat); opening = false }
-                        } label: {
+                        Button { open(chat) } label: {
                             HStack {
                                 if model.isUnread(chat) { Circle().fill(AppTheme.accent).frame(width: 7, height: 7) }
                                 Text(chat.title).lineLimit(1)
                                 Spacer()
                                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                             }.frame(minHeight: 48).contentShape(Rectangle())
-                        }.disabled(opening || model.opening || model.sending || model.voiceActive)
+                        }.disabled(blocked)
                         Divider()
                     }
                 }
@@ -281,9 +289,15 @@ private struct EmptyChatView: View {
         }.scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
     }
 
+    private func open(_ chat: Conversation) {
+        guard !opening else { return }
+        opening = true
+        Task { await model.open(chat); opening = false }
+    }
+
     private func section(_ title: String) -> some View {
         Text(title.uppercased()).font(.system(.caption2, design: .monospaced, weight: .semibold))
-            .tracking(1.4).foregroundStyle(.secondary).padding(.top, 24).padding(.bottom, 5)
+            .tracking(1.4).foregroundStyle(.secondary).padding(.top, 24).padding(.bottom, 5).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private func idea(_ title: String, _ icon: String, _ prompt: String) -> some View {
@@ -306,11 +320,27 @@ struct MessageView: View, Equatable {
     let message: ChatMessage
     let agent: String
     let profileName: String
+    /// Only the chat passes it: retry, edit and discard need the open conversation.
+    var model: AppModel?
     private var user: Bool { message.role == "user" }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.model === rhs.model && lhs.message == rhs.message && lhs.agent == rhs.agent && lhs.profileName == rhs.profileName
+    }
+
     var body: some View {
+        if message.isNotice { ConversationNote() } else {
+            VStack(alignment: .leading, spacing: 8) {
+                bubble
+                if let model, message.delivery != .confirmed { MessageDelivery(message: message, model: model) }
+            }
+        }
+    }
+
+    private var bubble: some View {
         HStack(alignment: .top) {
             if user { Spacer(minLength: 42) }
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: user ? .trailing : .leading, spacing: user ? 6 : 10) {
                 if !user {
                     HStack(spacing: 8) { AgentAvatar(name: profileName, size: 21); Text(agent).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
                 }
@@ -322,9 +352,11 @@ struct MessageView: View, Equatable {
                     .padding(user ? 17 : 0)
                     .background(user ? AppTheme.blue : .clear, in: RoundedRectangle(cornerRadius: 21))
                     .overlay(RoundedRectangle(cornerRadius: 21).strokeBorder(user ? AppTheme.line : .clear))
-                if message.delivery != .confirmed {
-                    Text(message.delivery == .sending ? "Sending…" : message.delivery == .uncertain ? "Reception to be checked in history" : "Not sent · copy to try again")
-                        .font(.caption2).foregroundStyle(message.delivery == .sending ? Color.secondary : AppTheme.accent)
+                if message.intent == .steer, message.delivery == .confirmed {
+                    Label("Steer", systemImage: "arrow.turn.up.right").font(.caption).foregroundStyle(.secondary)
+                }
+                if message.interrupted {
+                    Label("Cut off here when Hermes restarted", systemImage: "scissors").font(.caption).foregroundStyle(.secondary)
                 }
             }
             if !user { Spacer(minLength: 5) }

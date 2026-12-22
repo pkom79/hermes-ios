@@ -224,7 +224,7 @@ struct AccountsCredentialEditor: View {
     private var row: AccountsCredential? { store.rows[key] }
 
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(row?.title ?? key).font(.headline)

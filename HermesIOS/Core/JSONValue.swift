@@ -82,7 +82,7 @@ public struct RPCFailure: Error, LocalizedError, Sendable {
     /// Hermes no longer knows this option (an older or newer server): ask again without it.
     public var rejectsParameters: Bool { reason == "invalid_params" || [4000, -32602].contains(code) }
     public var retryableSessionResume: Bool { code == 4007 || code == 4009 }
-    public static let ownershipMessage = "This thread is still open in another Hermes interface. Your message has not been sent and your draft is kept. Close this thread in the interface that holds it, then try again here. You can also continue in a new thread with this draft."
+    public static let ownershipMessage = "This chat is open in another Hermes app. Your message wasn’t sent, and your draft is saved. Close the chat there and try again, or move your draft to a new chat."
     public var errorDescription: String? { message }
 }
 

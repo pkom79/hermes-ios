@@ -26,7 +26,7 @@ struct MessagingSettingsView: View {
     private var available: [JSONValue] { filtered.filter { !$0["enabled"].bool && !$0["configured"].bool } }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Search in the mail…")
             if app.demo { AccountsDemoNotice() }
             AccountsScopeSection(app: app, profile: $scope,
@@ -208,7 +208,7 @@ private struct AccountsPlatformView: View {
     }
 
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 12) {
@@ -366,7 +366,7 @@ private struct AccountsTelegramSetup: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 if status == "idle" || status == "error" {
                     Section {
                         TextField("Name of bot", text: $botName)

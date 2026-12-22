@@ -115,7 +115,7 @@ struct GroupsView: View {
     @State private var creating = false
     @State private var booting = true
     var body: some View {
-        List {
+        AppList {
             AppIntro("Several looks, one conversation. Hermes orchestrates the agents on your server.")
             if booting && (model?.data.rooms.isEmpty ?? true) { SkeletonRows(count: 3) }
             if let model {
@@ -154,7 +154,7 @@ private struct GroupEditor: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 TextField("Name of group", text: $name)
                 Section("2 to 6 agents") {
                     ForEach(model.app.profiles) { agent in

@@ -1,7 +1,11 @@
 import SwiftUI
 
 enum AppTheme {
+    /// Cobalt, for every fill that carries white text or a white symbol, in both appearances.
     static let blue = Color(red: 0.15, green: 0.15, blue: 0.87)
+    /// Red dark enough for white text.
+    static let danger = Color(red: 0.76, green: 0.11, blue: 0.15)
+    /// Links, symbols and highlights on the background. Never under white text.
     static let accent = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.67, green: 0.69, blue: 1, alpha: 1) : UIColor(red: 0.09, green: 0.09, blue: 0.84, alpha: 1) })
     static let background = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.035, green: 0.039, blue: 0.125, alpha: 1) : UIColor(white: 0.98, alpha: 1) })
     static let surface = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.085, green: 0.09, blue: 0.19, alpha: 1) : .white })
@@ -92,6 +96,7 @@ struct PrimaryButton: View {
     var symbol: String = "arrow.right"
     var busy = false
     var action: () -> Void
+    @Environment(\.isEnabled) private var enabled
     var body: some View {
         Button(action: action) {
             HStack {
@@ -101,7 +106,7 @@ struct PrimaryButton: View {
                 else { Image(systemName: symbol) }
                 Spacer()
             }.padding(.vertical, 18).background(AppTheme.blue, in: RoundedRectangle(cornerRadius: 16))
-        }.foregroundStyle(.white).disabled(busy)
+        }.foregroundStyle(.white).disabled(busy).opacity(enabled ? 1 : 0.45)
     }
 }
 
@@ -109,11 +114,55 @@ struct ConnectionIndicator: View {
     let model: AppModel
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(model.state == .connected ? Color.green.opacity(0.8) : Color.orange).frame(width: 5, height: 5)
-            Text(model.demo ? "Interactive demo" : model.state == .connected ? "Connected to Hermes" : model.state == .signInRequired ? "Sign in again" : model.state == .connecting ? "Reconnecting…" : "Offline · Draft saved")
-                .font(.caption).foregroundStyle(.secondary)
+            Circle().fill(model.demo || model.status == .connected ? Color.green.opacity(0.8) : Color.orange).frame(width: 6, height: 6)
+            Text(model.demo ? "Demo" : model.status.label).font(.caption).foregroundStyle(.secondary)
         }.accessibilityElement(children: .combine)
     }
+}
+
+extension ConnectionStatus {
+    var label: String {
+        switch self {
+        case .connected: "Connected"
+        case .checking: "Checking connection…"
+        case .connecting: "Connecting…"
+        case .problem(let problem): problem.title
+        }
+    }
+}
+
+/// Under the header while Hermes is unreachable: the reason, what to do, and one button.
+struct ConnectionBanner: View {
+    let model: AppModel
+    var body: some View {
+        if !model.demo, case .problem(let problem) = model.status {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(problem.title).font(.subheadline.weight(.semibold))
+                    Text(problem.advice(host: model.activeConnection?.endpoint.baseURL.host ?? "")).font(.caption).foregroundStyle(.secondary)
+                }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                if problem == .signIn {
+                    Button("Sign in") { model.signInRequest = model.activeConnection }
+                        .buttonStyle(AppProminentButtonStyle()).accessibilityIdentifier("banner-sign-in")
+                } else if problem != .noInternet {
+                    Button("Try now") { model.reconnectNow() }.buttonStyle(AppBorderedButtonStyle()).accessibilityIdentifier("banner-try")
+                }
+            }.padding(14).background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.orange.opacity(0.45)))
+                .padding(.horizontal, 14).padding(.bottom, 8).frame(maxWidth: 750)
+                .accessibilityElement(children: .contain).accessibilityIdentifier("connection-banner")
+        }
+    }
+}
+
+/// Lists with the app's own card color. The system's is grey in dark mode.
+struct AppList<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { List { Group { content() }.listRowBackground(AppTheme.surface) } }
+}
+struct AppForm<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { Form { Group { content() }.listRowBackground(AppTheme.surface) } }
 }
 
 extension View {
@@ -124,7 +173,7 @@ extension View {
             self.defaultScrollAnchor(.bottom)
         }
     }
-    /// Inset, rounded cards on the app background (rows keep the system grouped surface, which matches `AppTheme.surface`).
+    /// Inset, rounded cards on the app background. Use with `AppList` or `AppForm`, which color the rows.
     func modernList() -> some View {
         listStyle(.insetGrouped).scrollContentBackground(.hidden).background(AppTheme.background)
             .environment(\.defaultMinListRowHeight, 54).listSectionSpacing(.custom(20)).toggleStyle(AppToggleStyle())

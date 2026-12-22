@@ -264,7 +264,7 @@ struct ChoiceEditor: View {
     private func name(_ option: String) -> String { labels[option] ?? SettingsCatalog.optionLabel(option, key: key) }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Search")
             if let description = store.description(key) {
                 Section { Text(description).font(.subheadline).foregroundStyle(.secondary) }
@@ -313,7 +313,7 @@ struct LongTextEditor: View {
     @State private var pending: JSONValue?
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 TextEditor(text: $text).frame(minHeight: 180).accessibilityLabel(SettingsCatalog.label(key))
             } footer: { if let description = store.description(key) { Text(description) } }
@@ -341,7 +341,7 @@ struct StringListEditor: View {
     private var items: [String] { StringListEditing.strings(store.value(key)) }
 
     var body: some View {
-        List {
+        AppList {
             if let description = store.description(key) {
                 Section { Text(description).font(.subheadline).foregroundStyle(.secondary) }
             }
@@ -393,7 +393,7 @@ struct JSONFieldEditor: View {
     private var expectsArray: Bool { store.kind(key) == .structured(isArray: true) }
 
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 TextEditor(text: $text).font(.body.monospaced()).frame(minHeight: 200)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("JSON value")
@@ -443,7 +443,7 @@ struct SecretFieldEditor: View {
     private var isSet: Bool { !store.value(key).string.isEmpty }
 
     var body: some View {
-        Form {
+        AppForm {
             Section {
                 Label(isSet ? "A value is saved on the server" : "No recorded value", systemImage: isSet ? "checkmark.seal" : "seal")
                     .foregroundStyle(isSet ? AppTheme.accent : .secondary)

@@ -5,7 +5,7 @@ struct MemoryView: View {
     @State private var home = ""
     init(app: AppModel) { _tools = State(initialValue: NativeToolSession(app)) }
     var body: some View {
-        List {
+        AppList {
             Text("What your agent is holding back over the trade.").foregroundStyle(.secondary)
             ToolFeedback(tools: tools)
             if !home.isEmpty {
@@ -27,7 +27,7 @@ struct RemoteFilesView: View {
     let path: String
     @State private var entries: [JSONValue] = []
     var body: some View {
-        List {
+        AppList {
             ToolFeedback(tools: tools)
             ForEach(entries, id: \.["path"].string) { entry in
                 NavigationLink {
@@ -83,7 +83,7 @@ struct ProjectEditor: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 TextField("Project name", text: $name)
                 TextField("Description", text: $description, axis: .vertical)
                 if project == nil { TextField("Folder on the server", text: $path).textInputAutocapitalization(.never).autocorrectionDisabled() }

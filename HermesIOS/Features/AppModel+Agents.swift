@@ -69,22 +69,26 @@ extension AppModel {
         }
     }
 
-    /// Every visible agent's conversations with these words. An agent that fails is named, never skipped silently.
-    func searchEverywhere(_ query: String) async throws -> (rows: [Conversation], failed: [String]) {
+    /// Every other visible agent's conversations with these words, reported agent by agent as they arrive.
+    /// `nil` rows mean that agent could not be searched.
+    func searchOtherAgents(_ query: String, archived: Bool, found: (AgentProfile, [Conversation]?) -> Void) async {
         let connection = activeConnection?.id
-        let agents = visibleBots
-        return await withTaskGroup(of: (String, [Conversation]?).self) { group in
-            for agent in agents {
+        await withTaskGroup(of: (AgentProfile, [Conversation]?).self) { group in
+            for agent in visibleBots where agent.name != profile {
                 group.addTask { [weak self] in
                     let result = try? await self?.toolRequest("/api/sessions/search", query: [.init(name: "limit", value: "30"), .init(name: "q", value: query)],
                                                               connectionID: connection, profile: agent.name, pinned: true)
-                    return (agent.title, result?["results"].array.filter { !$0["archived"].bool }.map { Conversation($0, profile: agent.name) })
+                    return (agent, result?["results"].array.filter { $0["archived"].bool == archived }.map { Conversation($0, profile: agent.name) })
                 }
             }
-            var rows: [Conversation] = [], failed: [String] = []
-            for await (title, found) in group { if let found { rows += found } else { failed.append(title) } }
-            return (rows.sorted { $0.updated > $1.updated }, failed.sorted())
+            for await (agent, rows) in group { if !Task.isCancelled { found(agent, rows) } }
         }
+    }
+
+    /// Opens exactly the chat of a board row or a search result, also an agent's own chat.
+    func open(_ conversation: Conversation) async {
+        if botConversations[conversation.profile]?.id == conversation.id, let bot = profiles.first(where: { $0.name == conversation.profile }) { await openBot(bot) }
+        else { await openConversation(conversation) }
     }
 
     // MARK: Board
@@ -155,5 +159,16 @@ extension AppModel {
         Task { await deliverWaiting() }
         listsReadAt = .distantPast
         refreshBoardSoon()
+        Task { await learnUsername() }
+    }
+
+    /// Connections saved by earlier versions have no username. The sign-in form needs it one day.
+    private func learnUsername() async {
+        guard let connection = activeConnection, connection.mode == "basic", connection.username == nil, let http else { return }
+        guard let me = try? await http.request("/api/auth/me"), me["provider"].string == "basic", !me["user_id"].string.isEmpty,
+              let index = connections.firstIndex(where: { $0.id == connection.id }) else { return }
+        connections[index].username = me["user_id"].string
+        if activeConnection?.id == connection.id { activeConnection?.username = me["user_id"].string }
+        try? await cache.save(connections, key: "connections")
     }
 }

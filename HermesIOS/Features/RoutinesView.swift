@@ -5,7 +5,7 @@ struct RoutinesView: View {
     @State private var creating = false
     @State private var loaded = false
     var body: some View {
-        List { Group {
+        AppList { Group {
             AppIntro("The routines of \(model.agent?.title ?? "Hermes") continue on your server, even when Hermes PK is closed.")
             if model.routines.isEmpty && !loaded && !model.demo {
                 SkeletonRows(count: 3)
@@ -62,7 +62,7 @@ struct RoutineEditor: View {
     @State private var error: String?
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 Section("A little habit") {
                     TextField("Routine name", text: $name).accessibilityIdentifier("routine.name")
                     TextField("What does your agent have to do?", text: $prompt, axis: .vertical).lineLimit(4...8).accessibilityIdentifier("routine.prompt")

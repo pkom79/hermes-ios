@@ -102,7 +102,7 @@ struct KanbanView: View {
     private func refresh() async { if !slug.isEmpty { await board.load("/api/plugins/kanban/board", query: query) } }
     private var createForm: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 TextField("Task title", text: $title).disabled(board.busy)
                     .onChange(of: title) { _, _ in if !board.busy { creationID = UUID().uuidString } }
                 TextField("A few details…", text: $bodyText, axis: .vertical).lineLimit(4...10).disabled(board.busy)
@@ -138,7 +138,7 @@ private struct KanbanDetailView: View {
     private var query: [URLQueryItem] { [URLQueryItem(name: "board", value: board)] }
     private var current: JSONValue { full["task"].isNull ? task : full["task"] }
     var body: some View {
-        Form {
+        AppForm {
             Section("The task") {
                 TextField("Title", text: $title)
                 TextField("Description", text: $bodyText, axis: .vertical).lineLimit(4...12)

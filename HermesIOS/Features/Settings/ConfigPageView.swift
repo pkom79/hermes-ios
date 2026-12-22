@@ -21,7 +21,7 @@ struct ConfigPageView: View {
     private var keys: [String] { store.keys(on: pageID).filter { !excluded.contains($0) } }
 
     var body: some View {
-        List {
+        AppList {
             if let summary = page?.summary { Section { Text(summary).font(.subheadline).foregroundStyle(.secondary) } }
             SettingsFeedback(store: store)
             if store.loaded && keys.isEmpty {
@@ -39,7 +39,7 @@ struct SettingsSectionView: View {
     let store: AgentConfigStore
     let section: SettingsSection
     var body: some View {
-        List {
+        AppList {
             Section { Text("Settings for \(store.title) recorded on her Hermes server.").font(.subheadline).foregroundStyle(.secondary) }
             SettingsFeedback(store: store, placeholders: false)
             Section {
@@ -86,13 +86,13 @@ struct SettingsDestination: View {
 struct OtherSettingsView: View {
     let store: AgentConfigStore
     var body: some View {
-        List {
+        AppList {
             Section { Text("The other Hermes settings, grouped by domain.").font(.subheadline).foregroundStyle(.secondary) }
             SettingsFeedback(store: store)
             Section {
                 ForEach(SettingsCatalog.otherGroups(store.keys), id: \.id) { group in
                     NavigationLink {
-                        List {
+                        AppList {
                             SettingsFeedback(store: store)
                             Section { ConfigFieldRows(store: store, keys: group.keys) }
                         }.modernList().navigationTitle(group.title).navigationBarTitleDisplayMode(.inline)
@@ -166,7 +166,7 @@ struct AgentMemoryFilesView: View {
     @State private var home = ""
     init(app: AppModel, profile: String) { _tools = State(initialValue: NativeToolSession(app, profile: profile)) }
     var body: some View {
-        List {
+        AppList {
             Text("What your agent is holding back over the trade.").foregroundStyle(.secondary)
             ToolFeedback(tools: tools)
             if tools.app.demo {

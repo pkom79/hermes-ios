@@ -23,7 +23,7 @@ struct VoiceConversationSettingsView: View {
     private var pageKeys: [String] { store.keys(on: "voice.conversation") }
 
     var body: some View {
-        List {
+        AppList {
             SettingsFeedback(store: store)
             if store.fields["voice.voice_chat_mode"] != nil {
                 Section {
@@ -71,7 +71,7 @@ struct TranscriptionSettingsView: View {
     private var pageKeys: [String] { store.keys(on: "voice.transcription") }
 
     var body: some View {
-        List {
+        AppList {
             SettingsFeedback(store: store)
             Section { ConfigFieldRows(store: store, keys: ["stt.enabled"]) }
             if store.value("stt.enabled") != false {
@@ -117,7 +117,7 @@ struct SpeechSettingsView: View {
     private var pageKeys: [String] { store.keys(on: "voice.speech") }
 
     var body: some View {
-        List {
+        AppList {
             SettingsFeedback(store: store)
             Section { ConfigFieldRows(store: store, keys: ["voice.auto_tts"]) }
             Section {

@@ -282,7 +282,7 @@ struct AppPicker<Value: Hashable>: View {
     }
 }
 
-/// Replacement for a segmented `Picker`: a flat rounded track with an accent thumb.
+/// Replacement for a segmented `Picker`: a flat rounded track with a Cobalt thumb.
 struct AppSegmented<Value: Hashable>: View {
     var title: String
     @Binding var selection: Value
@@ -297,7 +297,7 @@ struct AppSegmented<Value: Hashable>: View {
                     Text(option.label).font(.subheadline.weight(on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8)
                         .foregroundStyle(on ? Color.white : Color.primary)
                         .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(on ? AppTheme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                        .background(on ? AppTheme.blue : Color.clear, in: RoundedRectangle(cornerRadius: 10))
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                     .accessibilityIdentifier("\(identifier ?? "segment")-\(option.label)")
@@ -322,7 +322,7 @@ private struct AppDialogButtonStyle: PrimitiveButtonStyle {
             .font(.body.weight(cancel ? .regular : .semibold))
             .foregroundStyle(cancel ? Color.primary : Color.white)
             .frame(maxWidth: .infinity, minHeight: 50).padding(.horizontal, 12)
-            .background(cancel ? Color.primary.opacity(0.08) : destructive ? Color.red : AppTheme.accent, in: RoundedRectangle(cornerRadius: 16))
+            .background(cancel ? Color.primary.opacity(0.08) : destructive ? AppTheme.danger : AppTheme.blue, in: RoundedRectangle(cornerRadius: 16))
             .opacity(enabled ? 1 : 0.45).contentShape(RoundedRectangle(cornerRadius: 16))
             .onTapGesture { guard enabled else { return }; configuration.trigger(); dismiss() }
             .accessibilityAddTraits(.isButton)
@@ -391,6 +391,15 @@ struct AppDialogOverlay<A: View, M: View>: View {
     }
 }
 
+/// A text field inside a card (replaces `.roundedBorder`, which is pure black in dark mode).
+struct AppFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        configuration.padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 46)
+            .background(AppTheme.background, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(AppTheme.line))
+    }
+}
+
 private struct AppDialogFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration.padding(.horizontal, 14).frame(minHeight: 48)
@@ -419,13 +428,13 @@ extension View {
 
 // MARK: Buttons
 
-/// Flat accent button (replaces `.borderedProminent`).
+/// Flat Cobalt button (replaces `.borderedProminent`).
 struct AppProminentButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.subheadline.weight(.semibold)).foregroundStyle(.white)
             .padding(.horizontal, 16).frame(minHeight: 44)
-            .background(AppTheme.accent.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 14))
+            .background(AppTheme.blue.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 14))
             .opacity(enabled ? 1 : 0.45)
     }
 }
@@ -466,7 +475,7 @@ struct AppToggleStyle: ToggleStyle {
             HStack(spacing: 12) {
                 configuration.label.frame(maxWidth: .infinity, alignment: .leading)
                 ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                    Capsule().fill(configuration.isOn ? AppTheme.accent : Color.primary.opacity(0.2)).frame(width: 51, height: 31)
+                    Capsule().fill(configuration.isOn ? AppTheme.blue : Color.primary.opacity(0.2)).frame(width: 51, height: 31)
                     Circle().fill(Color.white).frame(width: 27, height: 27).padding(2).shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
                 }.animation(.easeOut(duration: 0.15), value: configuration.isOn)
             }.contentShape(Rectangle())

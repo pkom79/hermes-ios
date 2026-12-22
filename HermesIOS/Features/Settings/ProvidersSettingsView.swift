@@ -45,7 +45,7 @@ struct ProvidersSettingsView: View {
     }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Search providers…")
             if app.demo { AccountsDemoNotice() }
             AccountsScopeSection(app: app, profile: $scope,
@@ -149,7 +149,7 @@ struct ProvidersSettingsView: View {
                     NavigationLink { AccountsCredentialEditor(store: store, key: only.key, profileTitle: profileTitle, providerSetup: true) } label: { groupLabel(group.name, group.keys) }
                 } else {
                     NavigationLink {
-                        List {
+                        AppList {
                             ToolFeedback(tools: tools)
                             ForEach(group.keys) { key in
                                 NavigationLink { AccountsCredentialEditor(store: store, key: key.key, profileTitle: profileTitle, providerSetup: true) } label: {
@@ -280,7 +280,7 @@ private struct AccountsDeviceLogin: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 Section {
                     Text(provider["name"].string).font(.headline)
                     switch status {
@@ -401,7 +401,7 @@ private struct AccountsEndpointForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 Section {
                     TextField("Name (ex. Proxy Axet)", text: $name)
                     TextField("Endpoint URL", text: $baseURL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()

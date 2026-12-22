@@ -24,7 +24,7 @@ struct SkillsView: View {
         tools.data.array.filter { search.isEmpty || "\($0["name"].string) \($0["description"].string)".localizedCaseInsensitiveContains(search) }
     }
     var body: some View {
-        List { AppSearchSection(text: $search, prompt: "Find a skill"); Group {
+        AppList { AppSearchSection(text: $search, prompt: "Find a skill"); Group {
             AppIntro("The skills of \(tools.profile). Enable the skills your agent needs.")
             ToolFeedback(tools: tools)
             ForEach(skills, id: \.["name"].string) { skill in
@@ -66,7 +66,7 @@ private struct SkillDetailView: View {
     @State private var output: String?
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        List { Group {
+        AppList { Group {
             Section {
                 Text(skill["description"].string).foregroundStyle(.secondary)
                 Toggle("Available for agent", isOn: Binding(get: { enabled }, set: { value in
@@ -132,12 +132,12 @@ struct WorkspaceView: View {
     @State private var creating = false
     init(app: AppModel) { _tools = State(initialValue: NativeToolSession(app)) }
     var body: some View {
-        List { AppSearchSection(text: $search, prompt: "Find a project"); Group {
+        AppList { AppSearchSection(text: $search, prompt: "Find a project"); Group {
             AppIntro("The projects and files of the \(tools.profile)on your Hermes server.")
             ToolFeedback(tools: tools)
             ForEach(tools.data["projects"].array.filter { !$0["archived"].bool && $0["archived"].int == 0 && (search.isEmpty || $0["name"].string.localizedCaseInsensitiveContains(search)) }, id: \.["id"].string) { project in
                 NavigationLink {
-                    List { Group {
+                    AppList { Group {
                         if !project["description"].string.isEmpty { Text(project["description"].string) }
                         Section("Files") { NavigationLink("Browse Folder") { RemoteFilesView(tools: tools, path: project["primary_path"].string) } }
                         Section("Main folder") { Text(project["primary_path"].string).font(.system(.subheadline, design: .monospaced)).textSelection(.enabled) }

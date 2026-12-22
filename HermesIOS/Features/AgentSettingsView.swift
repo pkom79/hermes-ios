@@ -98,7 +98,7 @@ private struct AgentSettingsRoot: View {
     private var advancedSections: [SettingsSection] { SettingsCatalog.sections.filter { !["model", "voice", "memory"].contains($0.id) } }
 
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Find a setting")
             if search.isEmpty {
                 Section {
@@ -225,7 +225,7 @@ struct AgentPersonalityView: View {
     private var name: String { store.profile }
 
     var body: some View {
-        List {
+        AppList {
             Section {
                 TextField("His role, in a few words", text: $detail, axis: .vertical).lineLimit(2...4).disabled(!loaded)
             } header: { Text("Description") } footer: { Text("Also serves in Hermes to distribute the work among your agents.").font(.footnote) }
@@ -285,7 +285,7 @@ struct CapabilityView: View {
     private var path: String { mcp ? "/api/mcp/servers" : "/api/tools/toolsets" }
     private var rows: [JSONValue] { (mcp ? servers.data["servers"].array : toolsets.data.array).filter { search.isEmpty || "\($0["name"].string) \($0["description"].string)".localizedCaseInsensitiveContains(search) } }
     var body: some View {
-        List {
+        AppList {
             AppSearchSection(text: $search, prompt: "Search")
             Section {
                 AppSegmented(title: "Show", selection: $mcp, options: [(value: false, label: "Tools"), (value: true, label: "MCP connections")], identifier: "capabilities-filter")
@@ -330,7 +330,7 @@ private struct MCPForm: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 TextField("Name", text: $name).textInputAutocapitalization(.never)
                 TextField("Endpoint URL", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                 ToolFeedback(tools: tools)

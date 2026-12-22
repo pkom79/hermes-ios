@@ -9,7 +9,7 @@ struct ApprovalsSettingsView: View {
     }
 
     var body: some View {
-        List {
+        AppList {
             Section {
                 HStack(spacing: 12) {
                     AgentAvatar(name: store.profile, size: 38)
@@ -41,7 +41,7 @@ struct ApprovalsSettingsView: View {
                 if !advanced.isEmpty {
                     Section {
                         NavigationLink {
-                            List {
+                            AppList {
                                 Section { Text("The same Hermes settings, to adjust the rules and special cases of \(store.title).").font(.subheadline).foregroundStyle(.secondary) }
                                 SettingsFeedback(store: store)
                                 Section { ConfigFieldRows(store: store, keys: advanced) }
@@ -80,7 +80,7 @@ private struct ApprovalModeView: View {
         return declared.isEmpty ? ["manual", "smart", "off"] : declared
     }
     var body: some View {
-        Form {
+        AppForm {
             Section { Label(store.title, systemImage: "person.crop.circle").font(.subheadline).foregroundStyle(.secondary) }
             Section {
                 ForEach(options, id: \.self) { option in
