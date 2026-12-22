@@ -64,7 +64,7 @@ struct KanbanView: View {
                     }
                 }
                 if !board.data.isNull && columns.filter({ filter == "all" || $0["name"].string == filter }).allSatisfy({ $0["tasks"].array.isEmpty }) {
-                    ContentUnavailableView("Any idea to organize?", systemImage: "rectangle.split.3x1", description: Text("Add a task to find it in your Hermes painting."))
+                    ContentUnavailableView("No tasks yet", systemImage: "rectangle.split.3x1", description: Text("Add a task to see it on this board."))
                 }
             }.padding(.horizontal, 22).padding(.bottom, 24).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.background(AppTheme.background).appNavigationBar()
@@ -76,10 +76,10 @@ struct KanbanView: View {
                         ForEach(columns, id: \.["name"].string) { column in
                             AppMenuButton(statusName(column["name"].string), selected: filter == column["name"].string) { filter = column["name"].string }
                         }
-                    } label: { Label("Filtering tasks", systemImage: "line.3.horizontal.decrease").labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                    } label: { Label("Filter tasks", systemImage: "line.3.horizontal.decrease").labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(Rectangle()) }
                 }
                 AppToolbarItem(placement: .primaryAction) {
-                    Button("New Task", systemImage: "plus") { creating = true }.labelStyle(.iconOnly)
+                    Button("New task", systemImage: "plus") { creating = true }.labelStyle(.iconOnly)
                         .disabled(slug.isEmpty || board.data.isNull || board.app.demo)
                 }
             }
@@ -105,17 +105,17 @@ struct KanbanView: View {
             AppForm {
                 TextField("Task title", text: $title).disabled(board.busy)
                     .onChange(of: title) { _, _ in if !board.busy { creationID = UUID().uuidString } }
-                TextField("A few details…", text: $bodyText, axis: .vertical).lineLimit(4...10).disabled(board.busy)
+                TextField("Details (optional)", text: $bodyText, axis: .vertical).lineLimit(4...10).disabled(board.busy)
                     .onChange(of: bodyText) { _, _ in if !board.busy { creationID = UUID().uuidString } }
-                Text("Added in To be specified. The orchestration of this idea remains managed by Hermes.").font(.caption).foregroundStyle(.secondary)
+                Text("New tasks start in To plan. Hermes takes it from there.").font(.caption).foregroundStyle(.secondary)
                 ToolFeedback(tools: board)
-            }.modernList().navigationTitle("New Task").navigationBarTitleDisplayMode(.inline)
+            }.modernList().navigationTitle("New task").navigationBarTitleDisplayMode(.inline)
                 .safeAreaInset(edge: .bottom) {
                     Button { Task { await board.perform {
                         let result = try await board.request("/api/plugins/kanban/tasks", method: "POST", body: ["title": .string(title), "body": .string(bodyText), "triage": true, "idempotency_key": .string(creationID)], query: query)
-                        guard !result["task"]["id"].string.isEmpty else { throw RPCFailure("Hermes did not confirm the creation. Check the table before trying again.") }
+                        guard !result["task"]["id"].string.isEmpty else { throw RPCFailure("Hermes didn’t confirm the task. Check the board before adding it again.") }
                         creating = false; title = ""; bodyText = ""; creationID = UUID().uuidString; await refresh()
-                    } } } label: { Text(board.busy ? "Add…" : "Add to board").frame(maxWidth: .infinity, minHeight: 48) }
+                    } } } label: { Text(board.busy ? "Adding…" : "Add task").frame(maxWidth: .infinity, minHeight: 48) }
                         .buttonStyle(AppProminentButtonStyle()).disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || board.busy).padding(20)
                 }
                 .toolbar { AppToolbarItem(placement: .cancellationAction) { Button("Cancel") { creating = false } } }
@@ -139,7 +139,7 @@ private struct KanbanDetailView: View {
     private var current: JSONValue { full["task"].isNull ? task : full["task"] }
     var body: some View {
         AppForm {
-            Section("The task") {
+            Section("Task") {
                 TextField("Title", text: $title)
                 TextField("Description", text: $bodyText, axis: .vertical).lineLimit(4...12)
                 AppPicker(title: "Agent", selection: $assignee,
@@ -151,13 +151,13 @@ private struct KanbanDetailView: View {
                 } } }.disabled(title.isEmpty || full.isNull || tools.busy || tools.app.demo)
             }
             ToolFeedback(tools: tools)
-            Section("Moving forward") {
+            Section("Progress") {
                 AppMenu {
                     ForEach(["triage", "todo", "ready", "review", "done", "archived"], id: \.self) { state in
                         AppMenuButton(statusName(state), selected: current["status"].string == state) { confirmAction = state }
                     }
                 } label: {
-                    HStack { Text("Move Task"); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary) }
+                    HStack { Text("Move task"); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary) }
                         .foregroundStyle(.primary).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(tools.busy || tools.app.demo)
                 if ["failed", "blocked"].contains(current["status"].string) { Button("On hold") { confirmAction = "ready" }.disabled(tools.busy) }
@@ -167,13 +167,13 @@ private struct KanbanDetailView: View {
                 ForEach(Array(full["comments"].array.enumerated()), id: \.offset) { _, row in
                     VStack(alignment: .leading, spacing: 6) { Text(row["author"].string).font(.caption.weight(.semibold)); Text(row["body"].string) }
                 }
-                TextField("Leave a comment", text: $comment, axis: .vertical)
-                Button("Publish") { Task { await tools.perform {
+                TextField("Add a comment", text: $comment, axis: .vertical)
+                Button("Post") { Task { await tools.perform {
                     _ = try await tools.request(path + "/comments", method: "POST", body: ["body": .string(comment), "author": "Hermes PK"], query: query)
                     comment = ""; try await load()
                 } } }.disabled(comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || tools.busy || tools.app.demo)
             }
-        }.modernList().navigationTitle("The task").navigationBarTitleDisplayMode(.inline)
+        }.modernList().navigationTitle("Task").navigationBarTitleDisplayMode(.inline)
             .task {
                 title = task["title"].string; bodyText = task["body"].string; assignee = task["assignee"].string
                 guard !tools.app.demo else { return }
@@ -182,7 +182,7 @@ private struct KanbanDetailView: View {
                     assignees = try await tools.request("/api/plugins/kanban/assignees", query: query)["assignees"].array.map(\.string)
                 }
             }
-            .appConfirm("Move to \(statusName(confirmAction ?? "")) ?", isPresented: Binding(get: { confirmAction != nil }, set: { if !$0 { confirmAction = nil } })) {
+            .appConfirm("Move to \(statusName(confirmAction ?? ""))?", isPresented: Binding(get: { confirmAction != nil }, set: { if !$0 { confirmAction = nil } })) {
                 Button("Move") {
                     guard let state = confirmAction else { return }; confirmAction = nil
                     Task { await tools.perform {
@@ -190,7 +190,7 @@ private struct KanbanDetailView: View {
                         try await load()
                     } }
                 }
-            } message: { Text("Hermes applies its dependency rules and can launch an agent when a task becomes ready.") }
+            } message: { Text("Moving a task to Ready can start an agent.") }
     }
     private func load() async throws {
         full = try await tools.request(path, query: query)
@@ -199,5 +199,5 @@ private struct KanbanDetailView: View {
 }
 
 private func statusName(_ status: String) -> String {
-    ["triage": "To be specified", "todo": "To be undertaken", "ready": "Ready", "running": "In progress", "blocked": "Blocked", "review": "To be validated", "done": "Completed", "failed": "Failure", "archived": "Archived"][status] ?? status.capitalized
+    ["triage": "To plan", "todo": "To do", "ready": "Ready", "running": "In progress", "blocked": "Blocked", "review": "To review", "done": "Completed", "failed": "Failed", "archived": "Archived"][status] ?? status.capitalized
 }

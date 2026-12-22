@@ -25,7 +25,7 @@ struct SkillsView: View {
     }
     var body: some View {
         AppList { AppSearchSection(text: $search, prompt: "Find a skill"); Group {
-            AppIntro("The skills of \(tools.profile). Enable the skills your agent needs.")
+            AppIntro("Turn on the skills this agent needs.")
             ToolFeedback(tools: tools)
             ForEach(skills, id: \.["name"].string) { skill in
                 NavigationLink {
@@ -43,7 +43,7 @@ struct SkillsView: View {
                     }.padding(.vertical, 9)
                 }
             }
-            if !tools.data.isNull && skills.isEmpty { ContentUnavailableView("No skill", systemImage: "sparkles", description: Text("Your installed skills will appear here.")) }
+            if !tools.data.isNull && skills.isEmpty { ContentUnavailableView("No skills", systemImage: "sparkles", description: Text("Installed skills appear here.")) }
         }
 }
             .modernList()
@@ -69,10 +69,10 @@ private struct SkillDetailView: View {
         AppList { Group {
             Section {
                 Text(skill["description"].string).foregroundStyle(.secondary)
-                Toggle("Available for agent", isOn: Binding(get: { enabled }, set: { value in
+                Toggle("Available to this agent", isOn: Binding(get: { enabled }, set: { value in
                     Task { await tools.perform {
                         let result = try await tools.request("/api/skills/toggle", method: "PUT", body: ["name": skill["name"], "enabled": .bool(value)])
-                        guard result["ok"].bool else { throw RPCFailure("The skill has not been changed.") }
+                        guard result["ok"].bool else { throw RPCFailure("The skill wasn’t changed.") }
                         enabled = result["enabled"].bool
                         await tools.load("/api/skills")
                     } }
@@ -80,11 +80,11 @@ private struct SkillDetailView: View {
             }
             ToolFeedback(tools: tools)
             Section("Manage") {
-                Button("Edit Instructions") { editing = true }.disabled(reading || tools.app.demo)
+                Button("Edit instructions") { editing = true }.disabled(reading || tools.app.demo)
                 if skill["provenance"].string == "hub" {
                     Button("Update from source") { operation = "update" }.disabled(tools.app.demo)
                     Button("Uninstall", role: .destructive) { operation = "uninstall" }.disabled(tools.app.demo)
-                } else { Text("To remove this skill from the agent, disable it above.").font(.caption).foregroundStyle(.secondary) }
+                } else { Text("Turn it off above to take it away from this agent only.").font(.caption).foregroundStyle(.secondary) }
             }.disabled(tools.busy)
             if let output { Text(output).font(.caption).textSelection(.enabled) }
             Section("Instructions") {
@@ -108,7 +108,7 @@ private struct SkillDetailView: View {
                         guard !result["blocked"].bool, result["code"].int == 0 else { throw RPCFailure(result["hint"].string + " " + result["output"].string) }
                         output = result["output"].string; await tools.load("/api/skills")
                         if action == "uninstall" {
-                            guard !tools.data.array.contains(where: { $0["name"] == skill["name"] }) else { throw RPCFailure("Hermes didn't remove this skill. " + result["output"].string) }
+                            guard !tools.data.array.contains(where: { $0["name"] == skill["name"] }) else { throw RPCFailure("Hermes didn’t remove this skill. " + result["output"].string) }
                             dismiss()
                         }
                     } }
@@ -133,13 +133,13 @@ struct WorkspaceView: View {
     init(app: AppModel) { _tools = State(initialValue: NativeToolSession(app)) }
     var body: some View {
         AppList { AppSearchSection(text: $search, prompt: "Find a project"); Group {
-            AppIntro("The projects and files of the \(tools.profile)on your Hermes server.")
+            AppIntro("Projects and files for this agent, on your Hermes server.")
             ToolFeedback(tools: tools)
             ForEach(tools.data["projects"].array.filter { !$0["archived"].bool && $0["archived"].int == 0 && (search.isEmpty || $0["name"].string.localizedCaseInsensitiveContains(search)) }, id: \.["id"].string) { project in
                 NavigationLink {
                     AppList { Group {
                         if !project["description"].string.isEmpty { Text(project["description"].string) }
-                        Section("Files") { NavigationLink("Browse Folder") { RemoteFilesView(tools: tools, path: project["primary_path"].string) } }
+                        Section("Files") { NavigationLink("Browse this folder") { RemoteFilesView(tools: tools, path: project["primary_path"].string) } }
                         Section("Main folder") { Text(project["primary_path"].string).font(.system(.subheadline, design: .monospaced)).textSelection(.enabled) }
                         Section("Project files") {
                             ForEach(project["folders"].array, id: \.["path"].string) { folder in
@@ -150,8 +150,8 @@ struct WorkspaceView: View {
                             }
                         }
                         Section("Manage") {
-                            NavigationLink("Edit Project") { ProjectEditor(tools: tools, project: project, saved: load) }
-                            Button("Use in conversation") { Task { await tools.perform { try await tools.app.useWorkspace(project["primary_path"].string); _ = try await tools.request("projects.set_active", body: ["id": project["id"]], rpc: true) } } }.disabled(tools.app.transcript.running)
+                            NavigationLink("Edit project") { ProjectEditor(tools: tools, project: project, saved: load) }
+                            Button("Use in this chat") { Task { await tools.perform { try await tools.app.useWorkspace(project["primary_path"].string); _ = try await tools.request("projects.set_active", body: ["id": project["id"]], rpc: true) } } }.disabled(tools.app.transcript.running)
                         }
                         if !project["board_slug"].string.isEmpty { Section("Linked board") { Text(project["board_slug"].string) } }
                     }
@@ -167,7 +167,7 @@ struct WorkspaceView: View {
                     }.padding(.vertical, 10)
                 }
             }
-            if !tools.data.isNull && tools.data["projects"].array.isEmpty { ContentUnavailableView("Your next project", systemImage: "folder", description: Text("Workspaces created in Hermes will appear here.")) }
+            if !tools.data.isNull && tools.data["projects"].array.isEmpty { ContentUnavailableView("No projects yet", systemImage: "folder", description: Text("Projects created in Hermes appear here.")) }
         }
 }
             .modernList()

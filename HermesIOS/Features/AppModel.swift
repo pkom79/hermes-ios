@@ -111,7 +111,10 @@ final class AppModel {
             let running = transcript.running
             if running != lastTurnRunning { lastTurnRunning = running; turnRunningChanged(running) }
             let state: AgentBoard.State? = transcript.approval != nil || transcript.clarification != nil || transcript.credential != nil ? .needsYou : running ? .working : nil
-            if state != lastBoardState { lastBoardState = state; observeOpenChat(state) }
+            if state != lastBoardState {
+                lastBoardState = state; observeOpenChat(state)
+                if let state { LiveActivities.shared.updateReply(waiting: state == .needsYou) }
+            }
             if stopRequested { continueStop() }
         }
     }
@@ -322,7 +325,7 @@ final class AppModel {
         guard !demo, transcript.running, !voiceActive, state == .connected else { return }
         LiveActivities.shared.register = { [weak self] token, id, started in await self?.registerActivity(token: token, id: id, started: started) }
         LiveActivities.shared.unregister = { [weak self] id in await self?.unregisterActivity(id: id) }
-        LiveActivities.shared.startReply(title: agent?.title ?? "Hermes", profile: selected?.profile ?? profile)
+        LiveActivities.shared.startReply(title: agent?.title ?? "Hermes", profile: selected?.profile ?? profile, waiting: lastBoardState == .needsYou)
     }
 
     private func turnRunningChanged(_ running: Bool) {
@@ -437,7 +440,7 @@ final class AppModel {
         // Keep the target durable until it can be selected without losing a draft.
         while !notificationRoutingReady || sending || voiceActive {
             if notificationRoutingReady && connections.isEmpty {
-                notice = "Reconnect the server of this notification to the settings."
+                notice = "This alert is from a server that isn’t set up on this iPhone."
                 PushNotifications.shared.opened(target)
                 return
             }
@@ -445,7 +448,7 @@ final class AppModel {
         }
         guard !Task.isCancelled, PushNotifications.shared.pendingTarget == target else { return }
         guard let connection = connections.first(where: { $0.id == target.connectionID }) else {
-            notice = "The server of this notification is no longer registered on this iPhone."
+            notice = "This alert is from a server that isn’t set up on this iPhone anymore."
             PushNotifications.shared.opened(target); return
         }
         if activeConnection?.id != connection.id { await activate(connection) }
@@ -464,14 +467,14 @@ final class AppModel {
             if connection.mode == "token" { try client.useToken(token) }
             else {
                 if status["auth_providers"].array.isEmpty && !status["auth_required"].bool {
-                    throw RPCFailure("Enable Hermes native authentication, then connect Hermes PK. See the login guide.")
+                    throw RPCFailure("Turn on password sign-in on your Hermes server first. The setup guide shows how.")
                 }
                 try await client.signIn(username: username, password: password)
             }
             let probe = HermesSocket()
             try await probe.open(http: client)
             let result = try await probe.call("profiles.list")
-            guard !result["profiles"].array.isEmpty else { probe.close(); throw RPCFailure("This server does not return any Hermes profiles.") }
+            guard !result["profiles"].array.isEmpty else { probe.close(); throw RPCFailure("This server has no agents.") }
             probe.close(); client.invalidate()
             var connection = connection
             if connection.mode != "token" { connection.username = username }
@@ -633,7 +636,7 @@ final class AppModel {
             refreshBoardSoon()
             LiveActivities.shared.endReply(quiet: true)
         } else {
-            let lease = BackgroundLease(name: "Save Hermes conversation")
+            let lease = BackgroundLease(name: "Save chat")
             defer { lease.end() }
             await persistNow()
             // Keep the channel until an in-flight submission is acknowledged, and for a voice call. Otherwise a short
@@ -694,7 +697,7 @@ final class AppModel {
         let result = try await socket.call("profiles.list", ["include_sessions": true])
         try Task.checkCancellation()
         guard generation == connectionGeneration, self.socket === socket else { return }
-        guard case .array = result["profiles"] else { throw RPCFailure("Hermes returned a list of invalid profiles.") }
+        guard case .array = result["profiles"] else { throw RPCFailure("Hermes sent an agent list this app can’t read.") }
         profiles = result["profiles"].array.map(AgentProfile.init)
         syncAvatars()
         let canonical = result["profiles"].array.compactMap { row -> Conversation? in
@@ -717,14 +720,14 @@ final class AppModel {
 
     func refreshSessions() async throws {
         guard !demo else { return }
-        guard state == .connected, let socket else { throw RPCFailure("Connection to Hermes in progress…", code: -1) }
+        guard state == .connected, let socket else { throw RPCFailure("Connecting to Hermes…", code: -1) }
         let generation = connectionGeneration
         let owner = profile
         let scope = "\(ObjectIdentifier(socket))|\(owner)"
         let result = try await historyRequests.load(scope: scope) { try await self.sessionList(owner, limit: 100, on: socket) }
         try Task.checkCancellation()
         guard generation == connectionGeneration, self.socket === socket, state == .connected else { throw CancellationError() }
-        guard case .array = result["sessions"] else { throw RPCFailure("Hermes returned a list of invalid conversations.") }
+        guard case .array = result["sessions"] else { throw RPCFailure("Hermes sent a chat list this app can’t read.") }
         let rows = result["sessions"].array.map { Conversation($0, profile: owner) }
         observeConversations(rows, baselineProfile: owner)
         historyIndex.update(rows, profile: owner)
@@ -790,7 +793,7 @@ final class AppModel {
         let response = try await socket.call("session.resume", ["close_on_disconnect": false, "profile": .string(chat.profile), "session_id": .string(chat.storedID), "omit_messages": .bool(canReplay)])
         try validate()
         let runtime = response["session_id"].string
-        guard !runtime.isEmpty else { throw RPCFailure("Hermes did not return an active session.") }
+        guard !runtime.isEmpty else { throw RPCFailure("Hermes didn’t open this chat.") }
         selected?.runtimeID = runtime
         let stored = response["session_key"].string.isEmpty ? response["stored_session_id"].string : response["session_key"].string
         if !stored.isEmpty { selected?.storedID = stored }
@@ -841,7 +844,7 @@ final class AppModel {
         do {
             let result = try await socket.call("session.create", ["close_on_disconnect": false, "profile": .string(owner)])
             guard selection == selectionGeneration, connection == connectionGeneration, self.socket === socket else { return }
-            guard !result["session_id"].string.isEmpty, !result["stored_session_id"].string.isEmpty else { throw RPCFailure("Hermes did not confirm the new conversation.") }
+            guard !result["session_id"].string.isEmpty, !result["stored_session_id"].string.isEmpty else { throw RPCFailure("Hermes didn’t confirm the new chat.") }
             saveCurrent()
             workspace.drafts[source] = ""; attachmentDrafts[source] = nil
             selected = ChatSnapshot(storedID: result["stored_session_id"].string, runtimeID: result["session_id"].string, profile: owner, title: "New chat", epoch: socket.epoch)
@@ -853,9 +856,9 @@ final class AppModel {
     }
 
     func addAttachment(data: Data, name: String, mimeType: String, context: String) async throws {
-        guard context == attachmentContext, !sending else { throw RPCFailure("Return to the selected conversation before adding this file.") }
-        guard data.count <= DraftAttachment.maximumBytes, !data.isEmpty else { throw RPCFailure("Choose a maximum 10 MB file, not empty.") }
-        guard attachments.count < DraftAttachment.maximumCount else { throw RPCFailure("Add up to four attachments per message.") }
+        guard context == attachmentContext, !sending else { throw RPCFailure("You changed chats. Go back to add this file.") }
+        guard data.count <= DraftAttachment.maximumBytes, !data.isEmpty else { throw RPCFailure("Choose a file of 10 MB or less that isn’t empty.") }
+        guard attachments.count < DraftAttachment.maximumCount else { throw RPCFailure("Four attachments at most per message.") }
         let item = DraftAttachment(name: name, mimeType: mimeType, size: data.count)
         try await cache.saveAttachment(data, id: item.id)
         guard context == attachmentContext, !sending else { await cache.removeAttachment(item.id); throw CancellationError() }
@@ -894,13 +897,13 @@ final class AppModel {
     }
 
     private func submit(_ input: String, consumeDraft: Bool, liveContext: String? = nil, voiceTurn: Bool = false, interrupted: Bool = false) async throws -> String {
-        guard !sending, !opening, openingProfile == nil, transcript.lost == nil, !transcript.running, state == .connected, let socket else { throw RPCFailure("Wait until Hermes is ready to speak or send a message.") }
+        guard !sending, !opening, openingProfile == nil, transcript.lost == nil, !transcript.running, state == .connected, let socket else { throw RPCFailure("Hermes isn’t ready yet. Try again in a moment.") }
         let originalDraftKey = draftKey
         let generation = selectionGeneration
         let connection = connectionGeneration
         let pending = consumeDraft ? attachments : []
         var text = input
-        if text.isEmpty { text = pending.allSatisfy(\.isImage) ? "What do you see in these images?" : "Examine these files." }
+        if text.isEmpty { text = pending.allSatisfy(\.isImage) ? "What do you see in these images?" : "Look at these files." }
         sending = true
         let lease = BackgroundLease(name: "Send message to Hermes") { [weak self] in
             guard let self, connection == self.connectionGeneration, !self.connectionWanted else { return }
@@ -928,11 +931,11 @@ final class AppModel {
             workspace.drafts[draftKey] = draft
             workspace.drafts[originalDraftKey] = nil
         }
-        guard let chat = selected, !chat.runtimeID.isEmpty else { throw RPCFailure("Reopen this conversation to send a message.") }
+        guard let chat = selected, !chat.runtimeID.isEmpty else { throw RPCFailure("Reopen this chat to send a message.") }
         let runtime = chat.runtimeID
         if consumeDraft, let command = SlashInput(text) {
-            guard pending.isEmpty else { throw RPCFailure("Send your attachments in a separate message from the command.") }
-            if ["new", "reset", "clear"].contains(command.name) { throw RPCFailure("Use the New Chat button to open a new thread. Your Bot Chat remains available in the agent selector.") }
+            guard pending.isEmpty else { throw RPCFailure("Send attachments and commands in separate messages.") }
+            if ["new", "reset", "clear"].contains(command.name) { throw RPCFailure("Tap New chat at the top to start a new chat.") }
             var current = command
             var result: JSONValue = .null
             for _ in 0..<4 {
@@ -942,19 +945,19 @@ final class AppModel {
                 }
                 try validate()
                 if result["type"].string != "alias" { break }
-                guard let alias = SlashInput(result["target"].string.hasPrefix("/") ? result["target"].string : "/" + result["target"].string) else { throw RPCFailure("Hermes returned an invalid command.") }
+                guard let alias = SlashInput(result["target"].string.hasPrefix("/") ? result["target"].string : "/" + result["target"].string) else { throw RPCFailure("Hermes didn’t understand that command.") }
                 current = alias
             }
             switch result["type"].string {
             case "send", "skill":
-                guard !result["message"].string.isEmpty else { throw RPCFailure("This command did not provide a message.") }
+                guard !result["message"].string.isEmpty else { throw RPCFailure("That command has nothing to send.") }
                 text = result["message"].string
             case "prefill":
                 draft = result["message"].string; scheduleSave(); return ""
             case "exec", "plugin", "":
                 commandOutput = result["output"].string.isEmpty ? "Command sent to Hermes." : result["output"].string
                 draft = ""; workspace.drafts[draftKey] = ""; await refreshCompletedHistory(); scheduleSave(); return ""
-            default: throw RPCFailure("This type of command requires another Hermes interface.")
+            default: throw RPCFailure("That command only works in the Hermes desktop app.")
             }
         }
         // A timed-out image attach has a known path: detach it before any new turn.
@@ -975,14 +978,14 @@ final class AppModel {
                     try validate()
                     let result = try await socket.call("file.attach", ["session_id": .string(runtime), "name": .string(item.name), "data_url": .string(dataURL)], sessionProfile: chat.profile, timeout: 90)
                     try validate()
-                    guard result["attached"].bool, !result["path"].string.isEmpty else { throw RPCFailure("Hermes did not accept the file.") }
+                    guard result["attached"].bool, !result["path"].string.isEmpty else { throw RPCFailure("Hermes didn’t accept the file.") }
                     item.remotePath = result["path"].string; item.remoteReference = result["ref_text"].string; item.runtimeID = runtime
                     if let index = attachmentDrafts[draftKey]?.firstIndex(where: { $0.id == item.id }) { attachmentDrafts[draftKey]?[index] = item }
                     scheduleSave()
                 }
                 if item.isImage { imagePaths.append(item.remotePath!) }
                 else if let ref = item.remoteReference, !ref.isEmpty { refs.append(ref) }
-                else { throw RPCFailure("Hermes did not return a reference for this file.") }
+                else { throw RPCFailure("Hermes didn’t confirm the file.") }
             }
             for path in imagePaths {
                 imageCleanup[runtime, default: []].append(path)
@@ -1062,7 +1065,7 @@ final class AppModel {
 
     func controlFailure(_ error: Error) {
         if let rpc = error as? RPCFailure, rpc.reason == "stale_generation" || rpc.message == "stale_generation" {
-            chatError = "The run changed. Refreshing the conversation. Your draft is saved."
+            chatError = "The run changed. Refreshing the chat. Your draft is saved."
             reattachSelected()
         } else if !(error is CancellationError) { chatError = error.localizedDescription }
     }
@@ -1094,7 +1097,7 @@ final class AppModel {
         do {
             if !request["prompt_id"].string.isEmpty {
                 let result = try await socket.call("approval.respond", ["session_id": .string(selected.runtimeID), "prompt_id": request["prompt_id"], "execution_generation": request["execution_generation"], "choice": .string(choice)], sessionProfile: selected.profile)
-                guard ["resolved", "already_resolved"].contains(result["status"].string) else { throw RPCFailure("Approval was not confirmed.") }
+                guard ["resolved", "already_resolved"].contains(result["status"].string) else { throw RPCFailure("Hermes didn’t confirm your answer.") }
                 if generation == selectionGeneration { transcript.settlePrompt(request["prompt_id"].string) }
             } else if !request["rpc_id"].isNull { try await socket.answerRequest(request["rpc_id"].string, result: ["choice": .string(choice)]) }
             else {
@@ -1119,7 +1122,7 @@ final class AppModel {
         do {
             if let selected, !request["prompt_id"].string.isEmpty {
                 let result = try await socket.call("clarify.respond", ["session_id": .string(selected.runtimeID), "prompt_id": request["prompt_id"], "execution_generation": request["execution_generation"], "answer": .string(text)], sessionProfile: selected.profile)
-                guard ["resolved", "already_resolved"].contains(result["status"].string) else { throw RPCFailure("Answer was not confirmed.") }
+                guard ["resolved", "already_resolved"].contains(result["status"].string) else { throw RPCFailure("Hermes didn’t confirm your answer.") }
                 if generation == selectionGeneration { transcript.settlePrompt(request["prompt_id"].string) }
                 return true
             }
@@ -1161,7 +1164,7 @@ final class AppModel {
         do {
             let result = try await socket.call("cron.manage", ["action": "list", "profile": .string(owner), "include_disabled": true])
             guard generation == connectionGeneration, owner == (selected?.profile ?? profile) else { return }
-            guard result["scoped"].string == owner else { throw RPCFailure("Update Hermes to manage the routines of this profile.") }
+            guard result["scoped"].string == owner else { throw RPCFailure("Update Hermes to manage this agent’s routines.") }
             routines = result["jobs"].array.map(Routine.init)
         } catch { notice = error.localizedDescription }
     }
@@ -1176,7 +1179,7 @@ final class AppModel {
     }
 
     func createRoutine(name: String, prompt: String, schedule: String) async throws {
-        guard let socket else { throw RPCFailure("Connect Hermes to create a routine.") }
+        guard let socket else { throw RPCFailure("Connect to Hermes to create a routine.") }
         let owner = selected?.profile ?? profile
         let result = try await socket.call("cron.manage", ["action": "add", "profile": .string(owner), "name": .string("[bot:\(owner)] \(name)"), "prompt": .string(prompt), "schedule": .string(schedule), "deliver": .string("bot-chat:\(owner)")])
         try checkResult(result)
@@ -1184,7 +1187,7 @@ final class AppModel {
     }
 
     func createBot(name: String, description: String, soul: String, clone: String) async throws {
-        guard let socket else { throw RPCFailure("Connect Hermes to create an agent.") }
+        guard let socket else { throw RPCFailure("Connect to Hermes to create an agent.") }
         var params: [String: JSONValue] = ["name": .string(name), "description": .string(description), "soul": .string(soul), "share_auth": true, "no_alias": true]
         if !clone.isEmpty { params["clone_from"] = .string(clone) }
         let result = try await socket.call("profiles.create", .object(params), timeout: 90)
@@ -1196,7 +1199,7 @@ final class AppModel {
         guard let socket else { return }
         let result = try await socket.call("profiles.configure", ["name": .string(name), "description": .string(description), "soul": .string(soul)])
         try checkResult(result)
-        guard result["applied"]["soul"].bool && result["applied"]["description"].bool else { throw RPCFailure("Hermes did not confirm all the changes in the profile.") }
+        guard result["applied"]["soul"].bool && result["applied"]["description"].bool else { throw RPCFailure("Hermes didn’t confirm every change.") }
         try await refreshProfiles()
     }
 
@@ -1205,9 +1208,9 @@ final class AppModel {
     }
 
     func editBotPresentation(name: String, title: String, pinned: Bool, hidden: Bool) async throws {
-        guard let socket else { throw RPCFailure("Reconnect Hermes.") }
+        guard let socket else { throw RPCFailure("Reconnect to Hermes first.") }
         let roster = try await socket.call("profiles.list")
-        guard let row = roster["profiles"].array.first(where: { $0["name"].string == name }) else { throw RPCFailure("This profile no longer exists.") }
+        guard let row = roster["profiles"].array.first(where: { $0["name"].string == name }) else { throw RPCFailure("This agent no longer exists.") }
         var meta = row["ui_meta"]["hermes-bots"].object
         meta["title"] = .string(title); meta["pinned"] = .bool(pinned); meta["hidden"] = .bool(hidden)
         var params: [String: JSONValue] = ["name": .string(name), "ui_meta": ["hermes-bots": .object(meta)]]
@@ -1215,12 +1218,12 @@ final class AppModel {
             params["ui_meta_expected_revisions"] = ["hermes-bots": .number(Double(row["ui_meta_revisions"]["hermes-bots"].int))]
         }
         let result = try await socket.call("profiles.configure", .object(params))
-        guard result["applied"]["ui_meta"].bool else { throw RPCFailure("The profile has changed elsewhere. Try again to keep its latest changes.") }
+        guard result["applied"]["ui_meta"].bool else { throw RPCFailure("This agent changed somewhere else. Try again.") }
         try await refreshProfiles()
     }
 
     func deleteBot(_ name: String) async throws {
-        guard name != "default", let http, state == .connected else { throw RPCFailure("The main profile must be retained.") }
+        guard name != "default", let http, state == .connected else { throw RPCFailure("The main agent can’t be deleted.") }
         let generation = connectionGeneration
         _ = try await http.request("/api/profiles/" + name, method: "DELETE")
         guard generation == connectionGeneration else { throw CancellationError() }
@@ -1234,12 +1237,12 @@ final class AppModel {
     }
 
     func describeBot(_ name: String) async throws -> JSONValue {
-        guard let socket else { throw RPCFailure("Connect Hermes to change this profile.") }
+        guard let socket else { throw RPCFailure("Connect to Hermes to change this agent.") }
         return try await socket.call("profiles.describe", ["name": .string(name)])
     }
 
     func groupRequest(_ method: String, params: JSONValue = [:], connectionID: UUID) async throws -> JSONValue {
-        guard activeConnection?.id == connectionID, state == .connected, let socket else { throw RPCFailure("Reconnect the server of this group.") }
+        guard activeConnection?.id == connectionID, state == .connected, let socket else { throw RPCFailure("Reconnect to this group’s server.") }
         let result = try await socket.call(method, params)
         guard activeConnection?.id == connectionID else { throw CancellationError() }
         return result
@@ -1288,7 +1291,7 @@ final class AppModel {
         if result["confirm_required"].bool || result["consent_required"].bool { return }
         if result["ok"] == .bool(false) || result["success"] == .bool(false) || (!result["error"].isNull && result["error"] != false && result["error"] != "") {
             let reason = [result["error"].string, result["error"]["message"].string, result["reason"].string, result["message"].string].first { !$0.isEmpty }
-            throw RPCFailure(reason ?? "Hermes could not do this action.")
+            throw RPCFailure(reason ?? "Hermes couldn’t do that.")
         }
     }
 
@@ -1539,7 +1542,7 @@ final class AppModel {
             workspace.migratedChats = false
         } catch {
             dirtyChats.formUnion(changed.map(\.0))
-            notice = "The local cache could not be saved. Your history remains with Hermes."
+            notice = "This iPhone couldn’t save its copy. Your chats are safe on Hermes."
         }
     }
 
@@ -1548,7 +1551,7 @@ final class AppModel {
         if push.enabled.contains(connection.id) {
             await push.setEnabled(false, for: connection)
             guard !push.enabled.contains(connection.id) else {
-                notice = "Reconnect this server to disable notifications before removing the connection."
+                notice = "Reconnect to this server first, so it can stop its alerts."
                 return
             }
         }
@@ -1582,15 +1585,15 @@ final class AppModel {
         selected = ChatSnapshot(storedID: "demo-default", profile: "default", title: "Hermes")
         transcript.messages = [
             .init(role: "user", text: "I'd like a lighter day."),
-            .init(role: "assistant", text: "We're making room.\n\nChoose **one thing** that would make your day satisfying. The rest can wait.\n\nWhat's the most important thing for you today?")
+            .init(role: "assistant", text: "Let’s make room.\n\nChoose **one thing** that would make today a good day. The rest can wait.\n\nWhat matters most to you today?")
         ]
         sessions = []
         // Preview history uses the same rows and navigation as a connected profile.
         for agent in profiles {
             let examples = [
-                ("demo-\(agent.name)", "A lighter day", "Choose the essentials and leave some room for the rest.", 0),
+                ("demo-\(agent.name)", "A lighter day", "Pick what matters and leave room for the rest.", 0),
                 ("demo-\(agent.name)-idea", "Project notes", "Turn an idea into a workable plan.", 0),
-                ("demo-\(agent.name)-week", "Preparing for the week", "Three priorities, a few appointments and time for yourself.", 1),
+                ("demo-\(agent.name)-week", "Plan the week", "Three priorities, a few appointments and time for yourself.", 1),
                 ("demo-\(agent.name)-read", "A little curiosity", "Readings, inspirations and things to explore.", 4)
             ]
             for (index, item) in examples.enumerated() {
@@ -1621,7 +1624,7 @@ final class AppModel {
         transcript = Transcript(messages: selected?.messages ?? [])
         draft = workspace.drafts[draftKey] ?? ""
         if transcript.messages.isEmpty {
-            transcript.messages = [.init(role: "assistant", text: "Hello, I'm \(bot.title). \(bot.detail)\n\nWhat are we exploring together?")]
+            transcript.messages = [.init(role: "assistant", text: "Hi, I’m \(bot.title). \(bot.detail)\n\nWhat should we work on?")]
         }
     }
 
@@ -1629,7 +1632,7 @@ final class AppModel {
         let text = draft; draft = ""
         transcript.messages.append(.init(role: "user", text: text))
         transcript.running = true
-        for word in "This is an overview of iOS Hermes. Connect your Hermes agent to find your conversations, profiles and tools.".split(separator: " ") {
+        for word in "This is a demo. Connect to your Hermes server to see your own agents, chats and tools.".split(separator: " ") {
             try? await Task.sleep(for: .milliseconds(60))
             transcript.apply(["type": "message.delta", "payload": ["text": .string(String(word) + " ")]])
         }

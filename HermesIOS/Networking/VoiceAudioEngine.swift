@@ -75,7 +75,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
             try self.state.validate(generation)
             if self.engine != nil { return }
             if let previous = Self.sessionOwner, previous !== self {
-                previous.state.fail("Another conversation uses audio.")
+                previous.state.fail("Another voice chat is using the audio.")
                 previous.shutdownOnQueue(deactivate: false)
             }
             do {
@@ -149,7 +149,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
                   let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
                   let output = self.outputFormat,
                   let converter = AVAudioConverter(from: format, to: output) else {
-                throw RPCFailure("Unsupported Hermes audio format.")
+                throw RPCFailure("Hermes sent an unsupported audio format.")
             }
             self.converter = converter
             self.state.setOutputPending(false, id: id)
@@ -245,7 +245,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
             teardownGraphOnQueue()
         }
         if let previous = Self.sessionOwner, previous !== self {
-            previous.state.fail("Another conversation uses audio.")
+            previous.state.fail("Another voice chat is using the audio.")
             previous.shutdownOnQueue(deactivate: false)
         }
         let session = AVAudioSession.sharedInstance()
@@ -309,10 +309,10 @@ final class VoiceAudioEngine: @unchecked Sendable {
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(), queue: nil) { [weak self] note in
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   raw == AVAudioSession.InterruptionType.began.rawValue else { return }
-            Self.queue.async { [weak self] in self?.failOnQueue("Audio's been interrupted. You can resume the conversation.") }
+            Self.queue.async { [weak self] in self?.failOnQueue("The audio was interrupted. You can resume.") }
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [weak self] _ in
-            Self.queue.async { [weak self] in self?.failOnQueue("The audio of the iPhone has restarted. Relaunch the voice conversation.") }
+            Self.queue.async { [weak self] in self?.failOnQueue("The iPhone’s audio restarted. Start the voice chat again.") }
         })
     }
 
@@ -320,7 +320,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
         let now = ProcessInfo.processInfo.systemUptime
         recoveries = recoveries.filter { now - $0 < 10 } + [now]
         guard recoveries.count <= 4 else {
-            failOnQueue("The audio output changes too often. Re-launch the voice conversation."); return
+            failOnQueue("The audio output keeps changing. Start the voice chat again."); return
         }
         let generation = state.generation
         let resumePlayback = playbackID != nil
@@ -353,7 +353,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
             VoiceDiag.log("recovered by rebuild")
         } catch {
             VoiceDiag.log("rebuild failed: \(error)")
-            state.fail("The audio of the iPhone could not be taken back (\(error.localizedDescription)Re-launch the voice conversation.")
+            state.fail("The iPhone’s audio couldn’t resume. Start the voice chat again. \(error.localizedDescription)")
             shutdownOnQueue(deactivate: true)
         }
     }
@@ -585,7 +585,7 @@ private final class VoiceAudioState: @unchecked Sendable {
         // Bounded by the capture cap: at most one 100 ms chunk per stored 100 ms.
         let (stream, continuation) = AsyncStream<Data>.makeStream(bufferingPolicy: .unbounded)
         let (previous, first): (AsyncStream<Data>.Continuation?, Data?) = try lock.withLock {
-            guard status.monitoring, !muted else { throw RPCFailure("The microphone's on a break.") }
+            guard status.monitoring, !muted else { throw RPCFailure("The microphone is paused.") }
             swap(&samples, &fresh)
             maximum = capacity
             if includePreRoll, ringCount > 0 {
@@ -604,7 +604,7 @@ private final class VoiceAudioState: @unchecked Sendable {
 
     func finishCapture() throws -> [Int16] {
         let (result, tail, stream): ([Int16], Data?, AsyncStream<Data>.Continuation?) = try lock.withLock {
-            guard status.capturing else { throw RPCFailure("No records available") }
+            guard status.capturing else { throw RPCFailure("Nothing was recorded.") }
             status.capturing = false
             let result = samples, tail = pending.isEmpty ? nil : VoiceWAV.pcm(pending)
             samples = []; pending = []
@@ -701,7 +701,7 @@ private final class VoiceAudioState: @unchecked Sendable {
 
     func beginOutput(_ id: UUID) throws {
         try lock.withLock {
-            guard status.monitoring else { throw RPCFailure("Start the microphone before the voice conversation.") }
+            guard status.monitoring else { throw RPCFailure("The microphone isn’t on yet. Try again.") }
             if let failure = status.failure { throw RPCFailure(failure) }
             status.outputID = id; status.queuedSeconds = 0; status.outputLevel = 0; status.outputPending = true
         }

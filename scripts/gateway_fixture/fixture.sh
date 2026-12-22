@@ -84,7 +84,7 @@ start)
     for port in 19333 19334 19335 19336; do [[ -z "$(listener $port)" ]] || { echo "Port $port is in use." >&2; exit 1; }; done
     prepare
     nohup "$python" -I "$here/model.py" 19334 "$folder/model.log" > "$folder/model.out" 2>&1 &
-    nohup env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$site" "$python" -P "$here/proxy.py" "$folder/proxy.log" > "$folder/proxy.out" 2>&1 &
+    nohup env HERMES_FIXTURE_DIR="$folder" HERMES_PAYLOAD="$payload" PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$site" "$python" -P "$here/proxy.py" "$folder/proxy.log" > "$folder/proxy.out" 2>&1 &
     gateway ;;
 crash) stop_port 19333 "gateway run --sessions-only" KILL; gateway ;;
 restart) stop_port 19333 "gateway run --sessions-only" TERM; gateway ;;

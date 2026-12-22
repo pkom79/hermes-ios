@@ -150,7 +150,7 @@ final class VoiceLiveTransport: NSObject {
         receipts.receive(event)
         switch event["type"].string {
         case "session.started": started = true
-        case "session.closed": failure = "The GPT-Live conversation is over. Reactivate the microphone to resume."
+        case "session.closed": failure = "The GPT-Live chat ended. Turn the microphone back on to resume."
         case "session.commentary.appended": mark("commentary_received")
         case "session.output_transcript.delta": mark("spoken_transcript")
         case "session.delegation.created": mark("delegation_received")

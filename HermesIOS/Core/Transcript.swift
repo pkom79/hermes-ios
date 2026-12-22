@@ -11,9 +11,9 @@ public struct Transcript: Sendable {
             switch name {
             case "terminal": "Command"
             case "web_search": "Web search"
-            case "web_extract", "browse": "Web consultation"
+            case "web_extract", "browse": "Read a web page"
             case "read_file": "Read file"
-            case "write_file", "patch": "File modification"
+            case "write_file", "patch": "Edit a file"
             case "clarify": "Question"
             default: name.replacingOccurrences(of: "_", with: " ")
             }

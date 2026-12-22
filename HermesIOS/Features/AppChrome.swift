@@ -118,7 +118,7 @@ struct AppSearchField: View {
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("Clear Search").accessibilityIdentifier("app-search-clear")
+                }.buttonStyle(.plain).accessibilityLabel("Clear search").accessibilityIdentifier("app-search-clear")
             }
         }
         .padding(.leading, 14).padding(.trailing, text.isEmpty ? 14 : 0).frame(minHeight: 46)

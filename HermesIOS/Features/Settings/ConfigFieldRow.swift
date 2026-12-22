@@ -4,33 +4,33 @@ extension AgentConfigStore {
     /// Short English summary of a value, as shown under a field name.
     func summary(_ key: String, _ value: JSONValue) -> String {
         let kind = kind(key)
-        if kind == .secret { return value.string.isEmpty ? "Undefined" : "Defined" }
+        if kind == .secret { return value.string.isEmpty ? "Not set" : "Defined" }
         switch value {
-        case .null: return key == "agent.max_turns" ? "Unlimited" : "Undefined"
+        case .null: return key == "agent.max_turns" ? "Unlimited" : "Not set"
         case .bool(let on): return on ? "Enabled" : "Off"
         case .array(let values):
             let rules = key == "approvals.deny" || key == "command_allowlist"
             if values.isEmpty { return rules ? "No rules" : "No items" }
             if case .stringList = kind, values.count <= 3 { return StringListEditing.strings(value).joined(separator: ", ") }
-            return rules ? "\(values.count) rule\(values.count == 1 ? "" : "s")" : "\(values.count) element\(values.count == 1 ? "" : "s")"
-        case .object(let values): return values.isEmpty ? "Vide" : "\(values.count) parameter\(values.count == 1 ? "" : "s")"
+            return rules ? "\(values.count) rule\(values.count == 1 ? "" : "s")" : "\(values.count) item\(values.count == 1 ? "" : "s")"
+        case .object(let values): return values.isEmpty ? "Vide" : "\(values.count) value\(values.count == 1 ? "" : "s")"
         case .number: return value.displayText.replacingOccurrences(of: ".", with: ",")
         case .string(let text):
             if case .choice = kind { return SettingsCatalog.optionLabel(text, key: key) }
-            return text.isEmpty ? "Undefined" : text
+            return text.isEmpty ? "Not set" : text
         }
     }
 
     func resetValue(_ key: String) -> JSONValue { key == "model_context_length" ? .number(0) : defaultValue(key) ?? .null }
 
-    var confirmationTitle: String { "Apply this setting to \(title) ?" }
+    var confirmationTitle: String { "Change this for \(title)?" }
 
     func confirmationMessage(_ key: String) -> String {
         if key.hasPrefix("approvals.") || key == "command_allowlist" {
-            return "This choice will be registered on Hermes and will be able to modify the applications for authorization of the next actions."
+            return "This changes when Hermes asks for your approval, starting with the next action."
         }
-        if key == "toolsets" { return "The tools removed will no longer be available for this agent in future sessions." }
-        return "This setting affects the security of the agent. It will be recorded on Hermes and will apply to its next actions."
+        if key == "toolsets" { return "This agent won’t have the removed tools in new chats." }
+        return "This affects what the agent may do without you. It applies from the next action."
     }
 }
 
@@ -80,11 +80,11 @@ struct FieldStatus: View {
     let key: String
     var body: some View {
         if store.saving.contains(key) {
-            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Recording…") }.font(.caption2).foregroundStyle(.secondary)
+            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Saving…") }.font(.caption2).foregroundStyle(.secondary)
         } else if store.isModified(key) {
             Group {
                 if store.kind(key) == .secret { Text("Modified") }
-                else { Text("Edited · by default: \(store.summary(key, store.resetValue(key)))") }
+                else { Text("Changed · default: \(store.summary(key, store.resetValue(key)))") }
             }.font(.caption2).foregroundStyle(AppTheme.accent).lineLimit(2)
         }
     }
@@ -220,7 +220,7 @@ private struct InlineValueField<Header: View>: View {
     }
 
     private var field: some View {
-        TextField(numeric ? "0" : "Undefined", text: $draft)
+        TextField(numeric ? "0" : "Not set", text: $draft)
             .keyboardType(numeric ? .numbersAndPunctuation : .default)
             .multilineTextAlignment(numeric ? .trailing : .leading)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -289,10 +289,10 @@ struct ChoiceEditor: View {
                     TextField("Other value", text: $custom).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .onSubmit(useCustom)
                     Button("Use this value", action: useCustom).disabled(custom.trimmingCharacters(in: .whitespaces).isEmpty)
-                } header: { Text("Custom") } footer: { Text("Custom identifiers are accepted (cloned voices, new models).") }
+                } header: { Text("Custom") } footer: { Text("Custom IDs work too, such as cloned voices or new models.") }
             }
             if store.isModified(key) {
-                Section { Button("Restore Default") { change(store.resetValue(key)) } }
+                Section { Button("Restore default") { change(store.resetValue(key)) } }
             }
         }.modernList().navigationTitle(SettingsCatalog.label(key)).navigationBarTitleDisplayMode(.inline)
             .changeRequest(store, key: key, pending: $pending)
@@ -322,7 +322,7 @@ struct LongTextEditor: View {
                 Button("Save") { submitChange(store, key: key, value: .string(text), pending: $pending) { dismiss() } }
                     .disabled(text == store.value(key).string)
                 if store.isModified(key) {
-                    Button("Restore Default") { submitChange(store, key: key, value: store.resetValue(key), pending: $pending) { dismiss() } }
+                    Button("Restore default") { submitChange(store, key: key, value: store.resetValue(key), pending: $pending) { dismiss() } }
                 }
             }
         }.modernList()
@@ -348,13 +348,13 @@ struct StringListEditor: View {
             SettingsFeedback(store: store)
             Section("Add") {
                 HStack {
-                    TextField("New element", text: $entry).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(add)
+                    TextField("New item", text: $entry).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(add)
                     Button("Add", systemImage: "plus.circle.fill", action: add).labelStyle(.iconOnly).font(.title3)
                         .foregroundStyle(AppTheme.accent).disabled(entry.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityLabel("Add item")
                 }
             }
-            Section(items.isEmpty ? "No items" : "\(items.count) element\(items.count == 1 ? "" : "s")") {
+            Section(items.isEmpty ? "No items" : "\(items.count) item\(items.count == 1 ? "" : "s")") {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     Text(item).font(.subheadline.monospaced()).textSelection(.enabled)
                 }
@@ -362,14 +362,14 @@ struct StringListEditor: View {
                 .onMove { source, destination in write(StringListEditing.moving(from: source, to: destination, in: items)) }
             }
             if store.isModified(key) {
-                Section { Button("Restore Default") { submitChange(store, key: key, value: store.resetValue(key), pending: $pending) } }
+                Section { Button("Restore default") { submitChange(store, key: key, value: store.resetValue(key), pending: $pending) } }
             }
         }.modernList().navigationTitle(SettingsCatalog.label(key)).navigationBarTitleDisplayMode(.inline)
             .toolbar { if !items.isEmpty { AppToolbarItem(placement: .primaryAction) { EditButton() } } }
             .changeRequest(store, key: key, pending: $pending)
             .appConfirm("Remove all tool sets?", isPresented: $confirmClear) {
                 Button("Remove all", role: .destructive) { Task { await store.save(key, []) } }
-            } message: { Text("Without a set of tools, the agent loses memory, terminal, web search and delegation.") }
+            } message: { Text("Without tools, the agent loses memory, terminal, web search and delegation.") }
     }
 
     private func add() {
@@ -399,7 +399,7 @@ struct JSONFieldEditor: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("JSON value")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(expectsArray ? "A JSON list, in square brackets." : "A JSON object, between arms.")
+                    Text(expectsArray ? "A JSON list, in square brackets." : "A JSON object, in curly braces.")
                     if let description = store.description(key) { Text(description) }
                 }
             }
@@ -408,7 +408,7 @@ struct JSONFieldEditor: View {
             Section {
                 Button("Save", action: save)
                 if store.isModified(key) {
-                    Button("Restore Default") { submitChange(store, key: key, value: store.resetValue(key), pending: $pending) { dismiss() } }
+                    Button("Restore default") { submitChange(store, key: key, value: store.resetValue(key), pending: $pending) { dismiss() } }
                 }
             }
         }.modernList()
@@ -427,7 +427,7 @@ struct JSONFieldEditor: View {
         guard let parsed = try? JSONValue.decode(Data(text.utf8)) else { invalid = "This JSON is not valid."; return }
         switch (parsed, expectsArray) {
         case (.array, true), (.object, false): invalid = nil
-        default: invalid = expectsArray ? "Enter a JSON list in square brackets." : "Enter a JSON object, between arms."; return
+        default: invalid = expectsArray ? "Enter a JSON list in square brackets." : "Enter a JSON object, in curly braces."; return
         }
         submitChange(store, key: key, value: parsed, pending: $pending) { dismiss() }
     }
@@ -445,9 +445,9 @@ struct SecretFieldEditor: View {
     var body: some View {
         AppForm {
             Section {
-                Label(isSet ? "A value is saved on the server" : "No recorded value", systemImage: isSet ? "checkmark.seal" : "seal")
+                Label(isSet ? "A value is saved on the server" : "No saved value", systemImage: isSet ? "checkmark.seal" : "seal")
                     .foregroundStyle(isSet ? AppTheme.accent : .secondary)
-            } footer: { Text("The value is never displayed or stored on this iPhone. For provider keys, prefer Keys and credentials.") }
+            } footer: { Text("Never shown or stored on this iPhone. For provider keys, use Keys and credentials.") }
             Section("Replace") {
                 SecureField("New value", text: $entry).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Save") {
@@ -456,11 +456,11 @@ struct SecretFieldEditor: View {
                 }.disabled(entry.isEmpty)
             }
             SettingsFeedback(store: store)
-            if isSet { Section { Button("Clear Value", role: .destructive) { confirmClear = true } } }
+            if isSet { Section { Button("Clear value", role: .destructive) { confirmClear = true } } }
         }.modernList()
             .navigationTitle(SettingsCatalog.label(key)).navigationBarTitleDisplayMode(.inline)
             .onDisappear { entry = "" }
-            .appConfirm("Clear this value on Hermes?", isPresented: $confirmClear) {
+            .appConfirm("Clear this value?", isPresented: $confirmClear) {
                 Button("Clear", role: .destructive) { Task { if await store.save(key, "") { dismiss() } } }
             }
     }
@@ -479,11 +479,11 @@ struct SettingsFeedback: View {
                 Label(error, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(AppTheme.accent)
                 Spacer(minLength: 4)
                 Button { store.error = nil } label: { Image(systemName: "xmark").font(.caption) }.buttonStyle(.plain)
-                    .accessibilityLabel("Hide Error")
+                    .accessibilityLabel("Dismiss error")
             }
         }
         if store.demo {
-            Label("Overview: Changes are not sent to a server.", systemImage: "eye").font(.caption).foregroundStyle(.secondary)
+            Label("Demo. Changes aren’t sent to a server.", systemImage: "eye").font(.caption).foregroundStyle(.secondary)
         }
     }
 }

@@ -6,9 +6,9 @@ struct NotificationsView: View {
     var body: some View {
         AppList {
             Section {
-                Label("Find the right thread", systemImage: "bell.badge")
+                Label("Alerts", systemImage: "bell.badge")
                     .font(.headline).padding(.vertical, 6)
-                Text("Get answers and messages from your routines, even when the app is closed. Tap a notification to open your conversation.")
+                Text("Get a notification when an agent needs you, finishes a reply or runs a routine. Tap it to open the chat.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             Section {
@@ -23,11 +23,11 @@ struct NotificationsView: View {
                     }.padding(.vertical, 4)
                 }
             } header: { Text("Your servers") } footer: {
-                Text("The preview is encrypted from end to end: Apple only sees a generic review, and only this iPhone deciphers it. It requires an HTTPS or Tailscale address. otherwise the review remains generic. Their sending requires the Hermes PK Push extension on each server.")
+                Text("Previews are encrypted, so only this iPhone can read them. Without an HTTPS or Tailscale address, alerts don’t show a preview. Each server needs the Hermes PK Push extension.")
             }
             Section {
-                Button("Retry connection") { Task { await push.configure(connections) } }
-                Button("iPhone Notification Settings") {
+                Button("Try again") { Task { await push.configure(connections) } }
+                Button("iPhone notification settings") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
             }

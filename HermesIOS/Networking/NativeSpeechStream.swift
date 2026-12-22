@@ -135,7 +135,7 @@ final class NativeSpeechStream {
                     }
                 case .data(let data):
                     let rate = try parser.binary()
-                    guard let playbackID else { throw RPCFailure("Invalid Hermes voice flow.") }
+                    guard let playbackID else { throw RPCFailure("Hermes sent audio this app can’t read.") }
                     VoiceMetrics.shared.mark(.firstPCM)
                     let produced = try await audio.engine.enqueuePCM(data, sampleRate: rate, id: playbackID)
                     VoiceMetrics.shared.mark(.playbackStart)

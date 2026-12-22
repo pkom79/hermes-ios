@@ -32,7 +32,7 @@ struct ToastBanner: View {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(AppTheme.accent)
                 Text(message).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
                 Button { model.toast = nil } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                    .accessibilityLabel("Close confirmation")
+                    .accessibilityLabel("Dismiss")
             }.padding(.leading, 16).padding(.trailing, 4)
                 .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 18))
                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(AppTheme.line))

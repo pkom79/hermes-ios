@@ -49,7 +49,7 @@ final class PhoneAudio {
         #endif
         if !engine.snapshot.monitoring {
             guard await AVAudioApplication.requestRecordPermission() else {
-                throw RPCFailure("Allow the microphone in iOS settings to speak with Hermes.")
+                throw RPCFailure("Allow the microphone in iPhone Settings to talk to Hermes.")
             }
             try validate(attempt)
             try await engine.prepare()
@@ -91,7 +91,7 @@ final class PhoneAudio {
         let attempt = generation
         try await prepare()
         try validate(attempt)
-        guard !inputMuted else { throw RPCFailure("The microphone's on a break.") }
+        guard !inputMuted else { throw RPCFailure("The microphone is paused.") }
         #if DEBUG
         if fixture {
             fixtureRecording = true
@@ -108,7 +108,7 @@ final class PhoneAudio {
         #if DEBUG
         if fixture {
             try validate(attempt)
-            guard fixtureRecording else { throw RPCFailure("No records available") }
+            guard fixtureRecording else { throw RPCFailure("Nothing was recorded.") }
             fixtureRecording = false
             return Data(base64Encoded: "UklGRuQSAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YcASAAA=")! + Data(repeating: 0, count: 4800)
         }

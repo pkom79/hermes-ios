@@ -55,7 +55,7 @@ final class VoiceBench {
         let name = app.profile
         let conversation = VoiceConversation(app)
         conversation.start(standardMode: true)
-        guard await wait(timeout: 40, { conversation.phase == .listening }) else { await finish("Failed: Voice conversation does not start."); conversation.pause(); return }
+        guard await wait(timeout: 40, { conversation.phase == .listening }) else { await finish("Failed: the voice chat didn’t start."); conversation.pause(); return }
         conversation.audio.engine.setBenchInput(true)
         let rate = conversation.audio.engine.inputSampleRate
         let list = Self.scenarios.filter { ($0.onlyFor == nil || $0.onlyFor == name) && (only == nil || only!.contains($0.id)) }
@@ -80,7 +80,7 @@ final class VoiceBench {
         conversation.audio.engine.setBenchInput(false)
         conversation.pause()
         metrics.holdingLineEnabled = false; metrics.label = ""; metrics.silent = false; metrics.tag = ""
-        await finish("Completed: \(done) tours.")
+        await finish("Finished: \(done) turns.")
     }
 
     private func finish(_ message: String) async {

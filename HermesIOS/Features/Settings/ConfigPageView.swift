@@ -26,7 +26,7 @@ struct ConfigPageView: View {
             SettingsFeedback(store: store)
             if store.loaded && keys.isEmpty {
                 ContentUnavailableView("No settings", systemImage: "slider.horizontal.3",
-                                       description: Text("This Hermes server does not display any settings for this page."))
+                                       description: Text("This Hermes server has no settings for this page."))
             }
             Section { ConfigFieldRows(store: store, keys: keys) }
         }.modernList().navigationTitle(page?.title ?? "Settings").navigationBarTitleDisplayMode(.inline)
@@ -40,7 +40,7 @@ struct SettingsSectionView: View {
     let section: SettingsSection
     var body: some View {
         AppList {
-            Section { Text("Settings for \(store.title) recorded on her Hermes server.").font(.subheadline).foregroundStyle(.secondary) }
+            Section { Text("Settings for \(store.title), saved on your Hermes server.").font(.subheadline).foregroundStyle(.secondary) }
             SettingsFeedback(store: store, placeholders: false)
             Section {
                 ForEach(section.pages) { page in
@@ -50,7 +50,7 @@ struct SettingsSectionView: View {
                 }
                 if section.id == "memory" {
                     NavigationLink { AgentMemoryFilesView(app: store.app, profile: store.profile) } label: {
-                        SettingsLinkLabel(title: "Memory files", detail: "What he holds back and what he knows about you", symbol: "doc.text")
+                        SettingsLinkLabel(title: "Memory files", detail: "What it remembers, and what it knows about you", symbol: "doc.text")
                     }
                 }
             }
@@ -59,7 +59,7 @@ struct SettingsSectionView: View {
 
     private func detail(_ page: SettingsPage) -> String {
         let modified = store.keys(on: page.id).filter(store.isModified).count
-        return modified == 0 ? page.summary : "\(page.summary) · \(modified) modified\(modified == 1 ? "" : "s")"
+        return modified == 0 ? page.summary : "\(page.summary) · \(modified) changed"
     }
 }
 
@@ -87,7 +87,7 @@ struct OtherSettingsView: View {
     let store: AgentConfigStore
     var body: some View {
         AppList {
-            Section { Text("The other Hermes settings, grouped by domain.").font(.subheadline).foregroundStyle(.secondary) }
+            Section { Text("Every other Hermes setting, by topic.").font(.subheadline).foregroundStyle(.secondary) }
             SettingsFeedback(store: store)
             Section {
                 ForEach(SettingsCatalog.otherGroups(store.keys), id: \.id) { group in
@@ -131,7 +131,7 @@ struct SettingsSearchResults: View {
                         ConfigFieldRow(store: store, key: key, caption: SettingsCatalog.location(of: key))
                     }
                 }
-                if results.count > 120 { Text("Specify the search to see the other settings.").font(.caption).foregroundStyle(.secondary) }
+                if results.count > 120 { Text("Type more to narrow the results.").font(.caption).foregroundStyle(.secondary) }
             }
         }
     }
@@ -167,20 +167,20 @@ struct AgentMemoryFilesView: View {
     init(app: AppModel, profile: String) { _tools = State(initialValue: NativeToolSession(app, profile: profile)) }
     var body: some View {
         AppList {
-            Text("What your agent is holding back over the trade.").foregroundStyle(.secondary)
+            Text("What your agent remembers between chats.").foregroundStyle(.secondary)
             ToolFeedback(tools: tools)
             if tools.app.demo {
-                Text("Connect your Hermes to read and edit these files.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Connect to Hermes to read and edit these files.").font(.subheadline).foregroundStyle(.secondary)
             }
             if !home.isEmpty {
                 NavigationLink("Agent memory") { RemoteTextEditor(tools: tools, path: home + "/memories/MEMORY.md", title: "Memory") }
-                NavigationLink("What he knows about you") { RemoteTextEditor(tools: tools, path: home + "/memories/USER.md", title: "About you") }
+                NavigationLink("What it knows about you") { RemoteTextEditor(tools: tools, path: home + "/memories/USER.md", title: "About you") }
             }
         }.modernList().navigationTitle("Memory files").navigationBarTitleDisplayMode(.inline).task {
             guard !tools.app.demo else { return }
             await tools.perform {
                 let profiles = try await tools.request("/api/profiles")["profiles"].array
-                guard let found = profiles.first(where: { $0["name"].string == tools.profile }), !found["path"].string.isEmpty else { throw RPCFailure("Hermes did not indicate the file for this profile.") }
+                guard let found = profiles.first(where: { $0["name"].string == tools.profile }), !found["path"].string.isEmpty else { throw RPCFailure("Hermes didn’t say where this agent’s file is.") }
                 home = found["path"].string
             }
         }

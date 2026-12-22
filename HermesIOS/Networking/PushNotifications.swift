@@ -151,15 +151,15 @@ final class PushNotifications {
                         if !stored { NotificationKeyStore.remove(for: connection.id) }
                         if enabled.contains(connection.id) {
                             statuses[connection.id] = !secure
-                                ? "Activated · encrypted overview not available: this address is not secure (HTTPS or Tailscale required)."
-                                : stored ? "Enabled · Answers and programmed messages" : "Activated · encrypted preview not available on this iPhone."
+                                ? "On, without previews. This server’s address isn’t HTTPS or Tailscale."
+                                : stored ? "On" : "On, without previews."
                         } else { resync = true }
                     } else {
                         _ = try await http.request(Self.path + "/devices/" + installationID + "/" + connection.id.uuidString, method: "DELETE")
                         NotificationKeyStore.remove(for: connection.id)
                     }
                 } catch {
-                    if enabled.contains(connection.id) { statuses[connection.id] = "Record to be taken back: " + error.localizedDescription }
+                    if enabled.contains(connection.id) { statuses[connection.id] = "Couldn’t turn on alerts. " + error.localizedDescription }
                 }
             }
         } while resync

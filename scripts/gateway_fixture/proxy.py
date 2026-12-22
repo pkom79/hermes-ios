@@ -11,9 +11,11 @@ Control it with GET http://127.0.0.1:19336/set?mode=<mode>&delay=<seconds>&cut=1
   dropsend           cut the socket before the next prompt.submit is forwarded
   noanswer:<method>  swallow every answer to that method
 GET /calls returns the forwarded methods, for assertions.
+GET /crash kills the gateway mid-run and returns once it answers again.
 """
 import asyncio
 import json
+import os
 import sys
 import time
 
@@ -137,12 +139,21 @@ async def control(request):
     return web.json_response(STATE)
 
 
+async def crash(request):
+    note("crash")
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixture.sh")
+    process = await asyncio.create_subprocess_exec("/bin/bash", script, "crash", stdin=asyncio.subprocess.DEVNULL,
+                                                   stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    return web.json_response({"exit": await process.wait()})
+
+
 async def main():
     app = web.Application(client_max_size=2**28)
     app["session"] = ClientSession(timeout=ClientTimeout(total=None), auto_decompress=True)
     app.router.add_route("*", "/{path:.*}", handle)
     controls = web.Application()
     controls.router.add_get("/set", control)
+    controls.router.add_get("/crash", crash)
     controls.router.add_get("/calls", lambda request: web.json_response(CALLS))
     for application, port in ((app, 19335), (controls, 19336)):
         runner = web.AppRunner(application, access_log=None)

@@ -27,7 +27,7 @@ struct AttachPanel: View {
             }
             if let voice {
                 Button(action: voice) {
-                    Label("Voice conversation", systemImage: "waveform")
+                    Label("Voice chat", systemImage: "waveform")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 Divider()

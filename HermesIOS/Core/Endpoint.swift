@@ -12,10 +12,10 @@ public struct Endpoint: Codable, Equatable, Sendable {
         }
         c.scheme = c.scheme?.lowercased()
         if c.scheme == "http", !Self.isPrivateHost(host) {
-            throw RPCFailure("Use HTTPS for a public address, or the Tailscale private address of your agent.")
+            throw RPCFailure("Use HTTPS for a public address, or your server’s private Tailscale address.")
         }
         c.path = c.path.replacingOccurrences(of: #"/+$"#, with: "", options: .regularExpression)
-        guard let url = c.url else { throw RPCFailure("Invalid address.") }
+        guard let url = c.url else { throw RPCFailure("That address isn’t valid.") }
         baseURL = url
     }
 

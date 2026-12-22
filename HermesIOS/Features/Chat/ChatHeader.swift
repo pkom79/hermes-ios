@@ -109,8 +109,10 @@ struct ChatHeader: View, Equatable {
                     if !dynamicType.isAccessibilitySize { status }
                 }
             }.padding(.leading, 4).padding(.trailing, 8).frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("Change agent: \(agentTitle)").accessibilityIdentifier("switch-profile")
+        }.buttonStyle(.plain).accessibilityLabel("Change agent: \(agentTitle)").accessibilityValue(spokenStatus).accessibilityIdentifier("switch-profile")
     }
+
+    private var spokenStatus: String { connection ?? activity ?? (demo ? "Demo" : "Connected to Hermes") }
 
     @ViewBuilder private var status: some View {
         let line = connection ?? activity ?? (title.isEmpty ? (demo ? "Demo" : "Connected") : title)
@@ -120,7 +122,7 @@ struct ChatHeader: View, Equatable {
         }.font(.caption).foregroundStyle(connection == nil && activity != nil ? AppTheme.accent : .secondary)
             .contentTransition(.opacity).animation(.easeInOut(duration: 0.2), value: line)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(connection ?? activity ?? (demo ? "Demo" : "Connected to Hermes"))
+            .accessibilityLabel(spokenStatus)
             .accessibilityIdentifier("connection-status")
     }
 }

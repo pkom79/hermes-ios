@@ -46,10 +46,10 @@ struct ProvidersSettingsView: View {
 
     var body: some View {
         AppList {
-            AppSearchSection(text: $search, prompt: "Search providers…")
+            AppSearchSection(text: $search, prompt: "Search providers")
             if app.demo { AccountsDemoNotice() }
             AccountsScopeSection(app: app, profile: $scope,
-                note: "Accounts, keys and endpoints of \(profileTitle). The keys go into the .env of this profile on the server. The endpoints in its config.yaml.")
+                note: "Accounts, keys and endpoints for \(profileTitle), saved on your Hermes server.")
             ToolFeedback(tools: tools)
             if let notice { Section { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.green) } }
             if search.isEmpty { accountsSection }
@@ -65,7 +65,7 @@ struct ProvidersSettingsView: View {
             .sheet(item: Binding(get: { editing.map(AccountsIdentified.init) }, set: { editing = $0?.value })) { item in
                 AccountsEndpointForm(tools: tools, endpoint: item.value) { response in apply(response) }
             }
-            .appConfirm("Disconnect \(disconnecting?["name"].string ?? "") ?", isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } })) {
+            .appConfirm("Disconnect \(disconnecting?["name"].string ?? "")?", isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } })) {
                 Button("Disconnect", role: .destructive) {
                     guard let provider = disconnecting else { return }; disconnecting = nil
                     Task { await tools.perform {
@@ -75,14 +75,14 @@ struct ProvidersSettingsView: View {
                     } }
                 }
             } message: { Text("The saved credentials for this account will be removed from \(profileTitle).") }
-            .appConfirm("Delete \(deleting?["name"].string ?? "") ?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            .appConfirm("Delete \(deleting?["name"].string ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 Button("Delete endpoint", role: .destructive) {
                     guard let endpoint = deleting else { return }; deleting = nil
                     Task { await tools.perform {
                         apply(try await tools.request("/api/providers/custom-endpoints/" + Accounts.segment(endpoint["id"].string), method: "DELETE"))
                     } }
                 }
-            } message: { Text("Its potential API key is also removed from .env of this profile.") }
+            } message: { Text("Its API key is deleted too.") }
     }
 
     // MARK: Accounts (OAuth)
@@ -92,11 +92,11 @@ struct ProvidersSettingsView: View {
             if !oauthLoaded && !app.demo {
                 SkeletonRows(count: 3)
             } else if oauth.isEmpty {
-                Text(app.demo ? "Nous Portal, ChatGPT/Codex, xAI…" : "No OAuth compatible provider detected.").font(.subheadline).foregroundStyle(.secondary)
+                Text(app.demo ? "Nous Portal, ChatGPT/Codex, xAI…" : "No provider offers account sign-in.").font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(oauth, id: \.["id"].string) { provider in oauthRow(provider) }
         } header: { Text("Connect an account") } footer: {
-            Text("Connect with a subscription, without an API key to copy. Device code connections are made from this iPhone. those managed by an external CLI launch on the server (desktop or terminal).")
+            Text("Use a subscription instead of an API key. Some accounts can only be connected on the server.")
         }
     }
 
@@ -121,10 +121,10 @@ struct ProvidersSettingsView: View {
                 }
             }
             if !connected && flow != "device_code" && !provider["cli_command"].string.isEmpty {
-                Text("Managed externally: run on the server").font(.caption).foregroundStyle(.secondary)
+                Text("Connect it on the server with").font(.caption).foregroundStyle(.secondary)
                 AccountsCommandRow(command: provider["cli_command"].string)
             } else if connected, !provider["disconnect_hint"].string.isEmpty, !provider["disconnectable"].bool {
-                Text(status["source"].string == "env_var" ? "Configured from an API key: Remove it from the keys below." : "Managed by its own CLI: Disconnect it to the server.")
+                Text(status["source"].string == "env_var" ? "Uses an API key. Remove it from the keys below." : "Disconnect it on the server.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }.padding(.vertical, 4)
@@ -143,7 +143,7 @@ struct ProvidersSettingsView: View {
     @ViewBuilder private var keysSection: some View {
         Section {
             if !store.loaded && store.loading { SkeletonRows(count: 4) }
-            else if groups.isEmpty { Text(search.isEmpty ? "No provider API key available." : "No providers match your search.").font(.subheadline).foregroundStyle(.secondary) }
+            else if groups.isEmpty { Text(search.isEmpty ? "No API keys available." : "No providers match your search.").font(.subheadline).foregroundStyle(.secondary) }
             ForEach(groups, id: \.name) { group in
                 if group.keys.count == 1, let only = group.keys.first {
                     NavigationLink { AccountsCredentialEditor(store: store, key: only.key, profileTitle: profileTitle, providerSetup: true) } label: { groupLabel(group.name, group.keys) }
@@ -176,7 +176,7 @@ struct ProvidersSettingsView: View {
         let set = keys.filter(\.isSet)
         return VStack(alignment: .leading, spacing: 4) {
             Text(name).font(.subheadline.weight(.medium))
-            AccountsStatusLabel(set: !set.isEmpty, text: set.isEmpty ? "Undefined" : (set.first?.status ?? "Configured"))
+            AccountsStatusLabel(set: !set.isEmpty, text: set.isEmpty ? "Not set" : (set.first?.status ?? "Configured"))
         }.padding(.vertical, 3)
     }
 
@@ -187,7 +187,7 @@ struct ProvidersSettingsView: View {
             if endpoints.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("No custom endpoint").font(.subheadline.weight(.medium))
-                    Text("Point Hermes to any OpenAI compatible endpoint (vLLM, llama.cpp, Ollama…).").font(.caption).foregroundStyle(.secondary)
+                    Text("Use any OpenAI-compatible server, such as vLLM, llama.cpp or Ollama.").font(.caption).foregroundStyle(.secondary)
                 }.padding(.vertical, 3)
             }
             ForEach(endpoints, id: \.["id"].string) { endpoint in
@@ -202,7 +202,7 @@ struct ProvidersSettingsView: View {
                                 }
                             }
                             Text(endpoint["base_url"].string).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
-                            Text([endpoint["model"].string, endpoint["has_api_key"].bool ? "API key defined" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                            Text([endpoint["model"].string, endpoint["has_api_key"].bool ? "API key saved" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
@@ -217,7 +217,7 @@ struct ProvidersSettingsView: View {
             Button { creating = true } label: { Label("New endpoint", systemImage: "plus") }.disabled(app.demo)
         } header: { Text("Custom endpoints") } footer: {
             if !current["provider"].string.isEmpty {
-                Text("Current model of this agent: \(current["model"].string) · \(current["provider"].string)")
+                Text("This agent uses \(current["model"].string) · \(current["provider"].string)")
             }
         }
     }
@@ -249,8 +249,8 @@ struct ProvidersSettingsView: View {
     private func loadOAuth() async {
         if app.demo {
             oauth = [["id": "nous", "name": "Nous Portal", "flow": "device_code", "status": ["logged_in": true, "source_label": "Subscription"], "disconnectable": true],
-                     ["id": "openai-codex", "name": "ChatGPT or Codex Subscription", "flow": "device_code", "status": ["logged_in": false]],
-                     ["id": "anthropic", "name": "Anthropic Account", "flow": "external", "cli_command": "hermes auth add anthropic", "status": ["logged_in": false]]]
+                     ["id": "openai-codex", "name": "ChatGPT or Codex subscription", "flow": "device_code", "status": ["logged_in": false]],
+                     ["id": "anthropic", "name": "Anthropic account", "flow": "external", "cli_command": "hermes auth add anthropic", "status": ["logged_in": false]]]
             return
         }
         do { oauth = try await tools.request("/api/providers/oauth")["providers"].array; oauthLoaded = true }
@@ -284,10 +284,10 @@ private struct AccountsDeviceLogin: View {
                 Section {
                     Text(provider["name"].string).font(.headline)
                     switch status {
-                    case "starting": HStack { ProgressView(); Text("Launching the connection stream…").foregroundStyle(.secondary) }
-                    case "pending": HStack { ProgressView(); Text("Waiting for your authorization in the browser…").foregroundStyle(.secondary) }
-                    case "approved": Label("Connected!", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    default: Label(message ?? "Connection failed.", systemImage: "exclamationmark.circle").foregroundStyle(AppTheme.accent)
+                    case "starting": HStack { ProgressView(); Text("Starting…").foregroundStyle(.secondary) }
+                    case "pending": HStack { ProgressView(); Text("Waiting for you in the browser…").foregroundStyle(.secondary) }
+                    case "approved": Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    default: Label(message ?? "Couldn’t connect.", systemImage: "exclamationmark.circle").foregroundStyle(AppTheme.accent)
                     }
                 }
                 if !session["user_code"].string.isEmpty && status != "approved" {
@@ -302,8 +302,8 @@ private struct AccountsDeviceLogin: View {
                         if let url = URL(string: session["verification_url"].string) {
                             Button { openURL(url) } label: { Label("Open the verification page", systemImage: "safari") }
                         }
-                    } header: { Text("Enter this code if requested") } footer: {
-                        Text("Log in to Safari and come back here: Hermes registers the account on the server as soon as you have allowed access.")
+                    } header: { Text("Enter this code if asked") } footer: {
+                        Text("Sign in with Safari, then come back here. Hermes connects the account once you allow it.")
                     }
                 }
                 if status == "error" || status == "expired" {
@@ -331,7 +331,7 @@ private struct AccountsDeviceLogin: View {
         } catch {
             status = "error"
             message = (error as? RPCFailure)?.code == 401
-                ? "Hermes refuses to start this connection from the app. Connect this account from the desktop or the CLI."
+                ? "Connect this account from the Hermes desktop app or the command line."
                 : error.localizedDescription
         }
     }
@@ -347,7 +347,7 @@ private struct AccountsDeviceLogin: View {
                 let next = result["status"].string
                 if next != "pending" {
                     status = next == "approved" ? "approved" : (next == "expired" ? "expired" : "error")
-                    message = result["error_message"].string.isEmpty ? (next == "expired" ? "Session expired. Try again to start a new connection." : nil) : result["error_message"].string
+                    message = result["error_message"].string.isEmpty ? (next == "expired" ? "This took too long. Try again." : nil) : result["error_message"].string
                     if next == "approved" { finished() }
                 }
             } catch is CancellationError { return }
@@ -403,7 +403,7 @@ private struct AccountsEndpointForm: View {
         NavigationStack {
             AppForm {
                 Section {
-                    TextField("Name (ex. Proxy Axet)", text: $name)
+                    TextField("Name (for example My server)", text: $name)
                     TextField("Endpoint URL", text: $baseURL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     if models.isEmpty {
                         TextField("Default model", text: $model).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -415,15 +415,15 @@ private struct AccountsEndpointForm: View {
                 Section {
                     SecureField(hasKey ? "Leave blank to keep the current key" : "API key (optional)", text: $apiKey)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    if hasKey { Toggle("Remove Save Key", isOn: $clearKey).disabled(!apiKey.isEmpty) }
-                } header: { Text("API key") } footer: { Text("The key is written in the .env of the agent on the server and referenced by the configuration. it is never returned to the app.") }
+                    if hasKey { Toggle("Remove saved key", isOn: $clearKey).disabled(!apiKey.isEmpty) }
+                } header: { Text("API key") } footer: { Text("The key is saved on the server and never sent back to the app.") }
                 Section {
                     AppPicker(title: "API mode", selection: $apiMode, options: [
                         (value: "", label: "Auto-detect"), (value: "chat_completions", label: "Chat Completions"),
-                        (value: "codex_responses", label: "Responses (Codex)"), (value: "anthropic_messages", label: "Messages Anthropic")])
-                    TextField("Context (auto)", text: $context).keyboardType(.numberPad)
-                    Toggle("Discover the models", isOn: $discover)
-                    Toggle("Use for new conversations", isOn: $makeDefault)
+                        (value: "codex_responses", label: "Responses (Codex)"), (value: "anthropic_messages", label: "Anthropic Messages")])
+                    TextField("Context (automatic)", text: $context).keyboardType(.numberPad)
+                    Toggle("Find its models", isOn: $discover)
+                    Toggle("Use for new chats", isOn: $makeDefault)
                 }
                 Section {
                     Button { Task { await test() } } label: { Label("Test", systemImage: "antenna.radiowaves.left.and.right") }
@@ -431,7 +431,7 @@ private struct AccountsEndpointForm: View {
                     if let probe { Label(probe.text, systemImage: probe.ok ? "checkmark.circle" : "exclamationmark.triangle").font(.subheadline).foregroundStyle(probe.ok ? .green : .orange) }
                 }
                 ToolFeedback(tools: tools)
-            }.modernList().navigationTitle(endpoint == nil ? "Add an endpoint" : "Change the endpoint").navigationBarTitleDisplayMode(.inline)
+            }.modernList().navigationTitle(endpoint == nil ? "Add an endpoint" : "Edit endpoint").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     AppToolbarItem(placement: .cancellationAction) { Button("Cancel") { apiKey = ""; dismiss() } }
                     AppToolbarItem(placement: .confirmationAction) {
@@ -454,7 +454,7 @@ private struct AccountsEndpointForm: View {
             let result = try await tools.request("/api/providers/custom-endpoints/validate", method: "POST", body: .object(payload))
             let found = result["models"].array.map(\.string).filter { !$0.isEmpty }
             if !found.isEmpty { models = found; details = result["model_details"]; if model.isEmpty { model = found[0] } }
-            probe = (true, found.isEmpty ? "The endpoint can be reached." : "Accessible: \(found.count) model\(found.count > 1 ? "s" : "") found\(found.count > 1 ? "s" : "").")
+            probe = (true, found.isEmpty ? "It works." : "It works. \(found.count) model\(found.count == 1 ? "" : "s") found.")
         } catch {
             probe = (false, error.localizedDescription)
         }

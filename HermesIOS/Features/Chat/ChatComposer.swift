@@ -301,7 +301,7 @@ struct ChatComposer: View, Equatable {
                         Image(systemName: "exclamationmark.circle").padding(.top, 12)
                         Text(error).font(.caption).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
                         Button { model.chatError = nil } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                            .accessibilityLabel("Close Message")
+                            .accessibilityLabel("Dismiss message")
                     }.foregroundStyle(AppTheme.accent).padding(.leading, 8).accessibilityIdentifier("chat-error")
                 }
                 ZStack {
@@ -354,7 +354,7 @@ struct ChatComposer: View, Equatable {
                 .rotationEffect(.degrees(state.attachOpen ? 45 : 0))
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(state.attachDisabled && state.attachments.count < 4)
-            .accessibilityLabel(state.attachOpen ? "Close Attachments" : "Add Attachment").accessibilityIdentifier("message-actions")
+            .accessibilityLabel(state.attachOpen ? "Close attachments" : "Add attachment").accessibilityIdentifier("message-actions")
     }
 
     /// Voice while the field is empty; send (or stop) as soon as there is something to send or a reply is running.
@@ -372,7 +372,7 @@ struct ChatComposer: View, Equatable {
             Image(systemName: "waveform").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
                 .frame(width: 40, height: 40).background(AppTheme.blue, in: Circle())
                 .frame(width: 44, height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("Voice conversation").accessibilityIdentifier("voice-mode")
+        }.buttonStyle(.plain).accessibilityLabel("Voice chat").accessibilityIdentifier("voice-mode")
             .disabled(state.voiceDisabled).opacity(state.voiceDisabled ? 0.45 : 1)
     }
 

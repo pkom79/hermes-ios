@@ -123,6 +123,7 @@
 		C699CD55E914BDE9B33E3C81 /* manteau.wav in Resources */ = {isa = PBXBuildFile; fileRef = F3D4CA639A161E5614648C6E /* manteau.wav */; };
 		C767CFA0BE1B9B44C5CF7399 /* NorivenFinanceWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A330062E815C996DC29C9E8 /* NorivenFinanceWidget.swift */; };
 		C87C5E2A7A4031795423E7C0 /* VoiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F25C8AEBDE66DBDA9B9AF8D4 /* VoiceSettingsView.swift */; };
+		CCD857F971DA96DA1A3A5246 /* GatewayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C2DF236DC85786C6A63DCD /* GatewayTests.swift */; };
 		CE079D497EBE915D4F454CF1 /* VoiceBargeIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD8B320D314E6D15DCC251E2 /* VoiceBargeIn.swift */; };
 		D0F6F882D04A4AF5576118AE /* MessageDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7E7DCA1A9C31FB6E1A4FBB3 /* MessageDelivery.swift */; };
 		D2706B9E5FAAF01E6ACAA0AE /* AppModel+SideChats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ECC5111970D8D2E98ED2012 /* AppModel+SideChats.swift */; };
@@ -323,6 +324,7 @@
 		DADC755EB5C6AE8DE0E16B01 /* HermesIOSNotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HermesIOSNotificationService.entitlements; sourceTree = "<group>"; };
 		DB56049C88F161EF3BA08C67 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DCC12C319AE764336787C8A1 /* NotificationCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCrypto.swift; sourceTree = "<group>"; };
+		E0C2DF236DC85786C6A63DCD /* GatewayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayTests.swift; sourceTree = "<group>"; };
 		E1F3CDA374E42BBFCE84A4F6 /* VoiceFiller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceFiller.swift; sourceTree = "<group>"; };
 		E25C741CE17EFE626CE896FC /* verifie.pcm */ = {isa = PBXFileReference; path = verifie.pcm; sourceTree = "<group>"; };
 		E36DE38AF4ABDF2227F4C599 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -489,6 +491,7 @@
 		87DB305296DB0BA407D4834A /* HermesIOSUITests */ = {
 			isa = PBXGroup;
 			children = (
+				E0C2DF236DC85786C6A63DCD /* GatewayTests.swift */,
 				E603ABD353FD2203064ED4D6 /* HermesIOSUITests.swift */,
 			);
 			path = HermesIOSUITests;
@@ -949,6 +952,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CCD857F971DA96DA1A3A5246 /* GatewayTests.swift in Sources */,
 				D681AB6A78A919CC947068D4 /* HermesIOSUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

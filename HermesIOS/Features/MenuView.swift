@@ -232,7 +232,7 @@ struct MenuView: View {
                 }.padding(.vertical, 4).contentShape(Rectangle())
             }.buttonStyle(.plain).disabled(!canSwitch && !current)
                 .accessibilityIdentifier("menu-agent-\(agent.name)")
-                .accessibilityValue(unread ? "Unread conversation" : current ? "Selected agent" : "")
+                .accessibilityValue(unread ? "Unread chat" : current ? "Selected agent" : "")
             Button { path.append(.agent(agent.name)) } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 16)).foregroundStyle(.secondary).frame(width: 44, height: 44)
             }.buttonStyle(.borderless).accessibilityLabel("Settings for \(agent.title)")
