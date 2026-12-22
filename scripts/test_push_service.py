@@ -525,8 +525,10 @@ class Text(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp)
             self.assertEqual(push.agent_display_name(home, 'noriven'), 'noriven')
+            self.assertEqual(push.agent_display_name(home, 'default'), 'Hermes')        # as in the app
             (home / 'profile.yaml').write_text('display_name: Nori\n')
             self.assertEqual(push.agent_display_name(home, 'noriven'), 'Nori')
+            self.assertEqual(push.agent_display_name(home, 'default'), 'Nori')
             (home / 'profile.yaml').write_text('display_name: Nori\nui_meta:\n  hermes-bots:\n    title: Noriven Assistant\n')
             self.assertEqual(push.agent_display_name(home, 'noriven'), 'Noriven Assistant')
 

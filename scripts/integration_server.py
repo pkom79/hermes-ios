@@ -134,6 +134,7 @@ def main():
     parser.add_argument("--model-port", type=int, default=19220)
     parser.add_argument("--push-plugin", action="store_true")
     parser.add_argument("--live-fixture", action="store_true")
+    parser.add_argument("--live-chatgpt", action="store_true", help="With --live-fixture: speak the dialect of a ChatGPT sign-in")
     parser.add_argument("--gemini-voix", action="store_true", help="Install server/hermes-gemini-voix with a loopback Gemini 3.8 fixture")
     parser.add_argument("--upstream-root", type=Path, help="Optional official checkout to test without modifying an installed environment")
     args = parser.parse_args()
@@ -148,7 +149,7 @@ def main():
     config["tts"] = {"provider": "openai", "openai": {"base_url": f"http://127.0.0.1:{args.model_port}/v1", "voice": "alloy"}}
     if args.live_fixture:
         from voice_live_fixture import LiveFixture
-        Model.live_fixture = LiveFixture()
+        Model.live_fixture = LiveFixture(frameless=args.live_chatgpt)
         config["voice"] = {"voice_chat_mode": "gpt-live", "gpt_live": {"model": "gpt-live-1", "voice": "stone", "api_key": "local-fixture-only", "base_url": f"http://127.0.0.1:{args.model_port}/v1"}}
     if args.push_plugin:
         import shutil

@@ -55,10 +55,9 @@ final class VoiceConversation {
     @ObservationIgnored private var liveSTT = false
     @ObservationIgnored private var volumeGuard = VoiceVolumeGuard()
     @ObservationIgnored private var warmup: Task<Void, Never>?
-    @ObservationIgnored private var deviceSpeech = false
     // Reply fed by AppModel.speechSink.
     @ObservationIgnored private var reply = VoiceReplyText()
-    @ObservationIgnored private let localSpeech = LocalSpeech()
+    @ObservationIgnored private var fillerVoice = ""
     @ObservationIgnored private var replyOpen = false
     @ObservationIgnored private var replyStatus: String?
     @ObservationIgnored private var liveDelegation: String?
@@ -69,7 +68,6 @@ final class VoiceConversation {
     private static var liveUnavailable = Set<String>()
     private static let waitingNotice = "Answer in the chat, then the call continues."
     private static let busyNotice = "Finishing the previous reply…"
-    private static let localVoiceNotice = "The server’s voice has reached its limit. Using this iPhone’s voice."
     /// Spoken once when the agent has been working in silence: after a tool starts, or after a slow start.
     private static let holdingLine = "Let me check. "
     private static let holdingToolDelay: TimeInterval = 0.5
@@ -107,7 +105,6 @@ final class VoiceConversation {
         }
     }
     func start(standardMode: Bool = false, useLive: Bool = false) {
-        Task { await VoiceFiller.prepare() }
         VoiceCallRemote.current = self
         guard operation == nil, !tools.app.demo else { return }
         if standardMode { standardModeAccepted = true; liveRequested = false }
@@ -129,10 +126,11 @@ final class VoiceConversation {
                 self.preferences = preferences
                 try validate(attempt)
                 let liveKey = "\(tools.connectionID?.uuidString ?? "")|\(tools.profile)"
+                if useLive { Self.liveUnavailable.remove(liveKey) }
                 if (preferences.isGPTLive || liveRequested), !standardModeAccepted,
                    liveRequested || !Self.liveUnavailable.contains(liveKey) {
                     isLive = true; requiresStandardMode = false; allowsBargeIn = true
-                    do { try await runLive(preferences, attempt: attempt, configureStone: useLive); return }
+                    do { try await runLive(preferences, attempt: attempt, configure: useLive); return }
                     catch let unavailable as VoiceLiveUnavailable {
                         // Never leave the call stuck: continue at once with the standard engine and
                         // say why. This profile skips GPT-Live until it is chosen again in the menu.
@@ -143,6 +141,9 @@ final class VoiceConversation {
                         try validate(attempt)
                         notice = "GPT-Live isn’t available: \(unavailable.message) Using the standard voice."
                     }
+                }
+                if preferences.isGPTLive, !standardModeAccepted, notice == nil {
+                    notice = "GPT-Live didn’t work earlier. Using the standard voice. To try again, choose GPT-Live in the menu."
                 }
                 try await runStandard(preferences, attempt: attempt)
             } catch is CancellationError {
@@ -165,7 +166,12 @@ final class VoiceConversation {
         requiresStandardMode = false
         allowsBargeIn = preferences.bargeIn
         liveSTT = preferences.liveTranscription
-        deviceSpeech = preferences.prefersDeviceSpeech && !audio.fixtureEnabled && !VoiceMetrics.shared.silent
+        if !VoiceMetrics.shared.silent {
+            // In the agent's own voice, like every word of the call.
+            fillerVoice = "\(tools.connectionID?.uuidString ?? "")|\(tools.profile)|\(preferences.spokenVoice)"
+            let api = voiceAPI, voice = fillerVoice
+            Task { await VoiceFiller.prepare(voice) { try await api.speech($0) } }
+        }
         volumeGuard = VoiceVolumeGuard()
         onset = VoiceActivity(threshold: preferences.threshold, silenceDuration: preferences.endpointSilence)
         ambient = VoiceNoiseFloor()
@@ -183,7 +189,7 @@ final class VoiceConversation {
             heard = message.text
             turnActive = true; bargeRequested = false
             barge = preferences.bargeIn ? VoiceBargeIn(preferences: preferences, noiseFloor: ambient.value) : nil
-            if !deviceSpeech { speechStream.prepare(tools: tools) }
+            speechStream.prepare(tools: tools)
             openReply(seed: assistantText(after: message.id))
             try await respond(to: message.id, attempt: attempt)
         }
@@ -202,7 +208,7 @@ final class VoiceConversation {
                        let message = tools.app.transcript.messages.last(where: { $0.role == "user" }) {
                         turnActive = true; bargeRequested = false
                         barge = VoiceBargeIn(preferences: preferences, noiseFloor: ambient.value)
-                        if !deviceSpeech { speechStream.prepare(tools: tools) }
+                        speechStream.prepare(tools: tools)
                         openReply(seed: assistantText(after: message.id))
                         try await respond(to: message.id, attempt: attempt)
                     }
@@ -228,7 +234,7 @@ final class VoiceConversation {
             }
             let text = pending; pending = ""
             phase = .thinking; answer = ""
-            if !deviceSpeech { speechStream.prepare(tools: tools) }
+            speechStream.prepare(tools: tools)
             openReply()
             let interrupted = interruptedTurn; interruptedTurn = false
             let message: String
@@ -332,7 +338,7 @@ final class VoiceConversation {
             if now - started > 1, notice == nil { notice = Self.busyNotice }
             try await Task.sleep(for: .milliseconds(50))
         }
-        if notice == Self.busyNotice || notice == Self.localVoiceNotice { notice = nil }
+        if notice == Self.busyNotice { notice = nil }
         return true
     }
 
@@ -378,13 +384,7 @@ final class VoiceConversation {
                     awaitingUser = true; phase = .waiting; notice = Self.waitingNotice
                     if !announced {
                         announced = true
-                        if deviceSpeech {
-                            if let clip = await localSpeech.render(Self.waitingNotice) {
-                                try validate(attempt)
-                                try await playLocal(clip, attempt: attempt)
-                                phase = .waiting
-                            }
-                        } else { speechStream.send("\n\nI'm waiting for your answer in the app chat.\n\n") }
+                        speechStream.send("\n\nI'm waiting for your answer in the app chat.\n\n")
                     }
                 }
             } else if awaitingUser {
@@ -397,7 +397,7 @@ final class VoiceConversation {
             else if let since = idleSince, now - since >= 1.5 {
                 // Completed without a live `message.complete` (reconnect, replay).
                 let rest = reply.finish(assistantText(after: message))
-                if !deviceSpeech { speechStream.send(rest); speechStream.finish() }
+                speechStream.send(rest); speechStream.finish()
                 answer = reply.display
                 break
             } else if idleSince == nil { idleSince = now }
@@ -412,16 +412,7 @@ final class VoiceConversation {
         let text = reply.display
         answer = text
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw VoiceTurnIssue("Hermes sent no reply to read.") }
-        // Skip the Edge network round trip for default speech. A selected server voice
-        // retains its existing streaming path. If local rendering fails, use the server.
-        if deviceSpeech, let rendered = await localSpeech.render(text) {
-            try validate(attempt)
-            try await playLocal(rendered, attempt: attempt)
-            VoiceMetrics.shared.mark(.playbackEnd)
-            VoiceMetrics.shared.finish(profile: tools.profile)
-            return
-        }
-        while !deviceSpeech && !speechStream.needsFallback && !speechStream.drained {
+        while !speechStream.needsFallback && !speechStream.drained {
             try await Task.sleep(for: .milliseconds(50)); try validate(attempt)
             if speechStream.hasAudio { phase = .speaking }
             if let failure = audio.failure { throw RPCFailure(failure) }
@@ -443,11 +434,8 @@ final class VoiceConversation {
         catch is CancellationError { throw CancellationError() }
         catch {
             try validate(attempt)
-            VoiceMetrics.shared.note("ttsLocal", 1)
-            try await speakLocally(text, attempt: attempt)
-            VoiceMetrics.shared.mark(.playbackEnd)
-            VoiceMetrics.shared.finish(profile: tools.profile)
-            return
+            // Never a second, different voice: the reply is in the chat and the call goes on.
+            throw VoiceTurnIssue("The agent’s voice isn’t available right now. The reply is in the chat.")
         }
         try validate(attempt)
         VoiceMetrics.shared.mark(.firstPCM)
@@ -461,36 +449,10 @@ final class VoiceConversation {
         VoiceMetrics.shared.finish(profile: tools.profile)
     }
 
-    /// The server's voice refused the reply: the iPhone reads it, so the call keeps talking. The text is in the chat anyway.
-    private func speakLocally(_ text: String, attempt: UUID) async throws {
-        notice = Self.localVoiceNotice
-        guard let rendered = await localSpeech.render(text) else {
-            throw VoiceTurnIssue("The server’s voice isn’t available. The reply is in the chat.")
-        }
-        try validate(attempt)
-        try await playLocal(rendered, attempt: attempt)
-    }
-
-    private func playLocal(_ rendered: LocalSpeech.Rendered, attempt: UUID) async throws {
-        VoiceMetrics.shared.mark(.firstPCM)
-        let engine = audio.engine, id = UUID()
-        try engine.reservePlayback(id)
-        try await engine.preparePCM(sampleRate: rendered.sampleRate, id: id)
-        phase = .speaking
-        VoiceMetrics.shared.mark(.playbackStart)
-        _ = try await engine.enqueuePCM(rendered.pcm, sampleRate: rendered.sampleRate, id: id)
-        try await engine.finishPCM(id: id)
-        try validate(attempt); phase = .speaking
-        while audio.playing {
-            try await Task.sleep(for: .milliseconds(50)); try validate(attempt)
-            if let failure = audio.failure { throw RPCFailure(failure) }
-        }
-    }
-
     /// Play an English acknowledgment, through the call's own audio engine (so echo cancellation
     /// knows it) and without waiting for speech synthesis. The reply's own speech replaces it when it arrives.
     private func playFiller() {
-        guard let clip = VoiceFiller.next() else { return }
+        guard let clip = VoiceFiller.next(fillerVoice) else { return }
         VoiceMetrics.shared.mark(.filler); VoiceMetrics.shared.note("holdingSpoken", 1)
         let engine = audio.engine, id = UUID()
         Task {
@@ -506,7 +468,7 @@ final class VoiceConversation {
     private func openReply(seed: String = "") {
         reply = VoiceReplyText(seed: seed); replyStatus = nil; replyOpen = true
         answer = seed
-        if !isLive && !deviceSpeech { speechStream.send(seed) }
+        if !isLive { speechStream.send(seed) }
     }
 
     private func closeTurn() {
@@ -520,7 +482,7 @@ final class VoiceConversation {
         case .delta(_, let text):
             VoiceMetrics.shared.mark(.firstDelta)
             let spoken = reply.append(text)
-            if isLive { emitLive(done: false) } else if !deviceSpeech { if !spoken.isEmpty { VoiceMetrics.shared.mark(.firstTextToTTS) }; speechStream.send(spoken) }
+            if isLive { emitLive(done: false) } else { if !spoken.isEmpty { VoiceMetrics.shared.mark(.firstTextToTTS) }; speechStream.send(spoken) }
             answer = reply.display
         case .complete(_, let text, let status):
             VoiceMetrics.shared.mark(.replyComplete)
@@ -528,7 +490,7 @@ final class VoiceConversation {
             replyStatus = status
             let rest = reply.finish(status == "error" ? "" : text)
             if isLive { emitLive(done: true) }
-            else if !deviceSpeech {
+            else {
                 if status != "error" { speechStream.send(rest) }
                 speechStream.finish()
             }
@@ -641,7 +603,7 @@ final class VoiceConversation {
         finished.append(utterance)
         if !turnActive { phase = .transcribing }
         // Warm the reply's speech socket while the words are transcribed.
-        if !deviceSpeech { speechStream.prepare(tools: tools) }
+        speechStream.prepare(tools: tools)
     }
 
     private func dropCapture() {
@@ -686,7 +648,7 @@ final class VoiceConversation {
 
     // MARK: GPT-Live
 
-    private func runLive(_ preferences: VoicePreferences, attempt: UUID, configureStone: Bool) async throws {
+    private func runLive(_ preferences: VoicePreferences, attempt: UUID, configure: Bool) async throws {
         let status: JSONValue
         do { status = try await tools.request("/api/audio/voice-live/status") }
         catch let failure as RPCFailure where [404, 405].contains(failure.code) {
@@ -694,13 +656,11 @@ final class VoiceConversation {
         }
         try validate(attempt)
         guard status["ok"].bool, status["available"].bool else {
-            throw VoiceLiveUnavailable("This agent has no OpenAI key. Add one in Keys and credentials, then try GPT-Live again.")
+            throw VoiceLiveUnavailable("This agent isn’t signed in to ChatGPT and has no OpenAI key. Add either one in Settings.")
         }
-        if configureStone {
+        if configure {
             do {
-                _ = try await tools.request("/api/config", method: "PUT", body: ["config": ["voice": [
-                    "voice_chat_mode": "gpt-live", "gpt_live": ["voice": "stone"]
-                ]]])
+                _ = try await tools.request("/api/config", method: "PUT", body: ["config": ["voice": ["voice_chat_mode": "gpt-live"]]])
             } catch is CancellationError { throw CancellationError() }
             catch { try validate(attempt); throw VoiceLiveUnavailable(error.localizedDescription) }
             try validate(attempt)
@@ -715,7 +675,7 @@ final class VoiceConversation {
         liveTranscript = VoiceLiveTranscript()
         lastLiveSpeechAt = -TimeInterval.infinity; lastLiveOutputAt = -TimeInterval.infinity
         heard = ""; answer = ""
-        transport.onEvent = { [weak self] event in
+        transport.onEvent = { [weak self, weak transport] event in
             guard let self, self.generation == attempt else { return }
             _ = self.liveTranscript.receive(event)
             if event["type"].string == "session.input_transcript.delta" {
@@ -734,6 +694,8 @@ final class VoiceConversation {
                 self.lastLiveOutputAt = self.lastLiveSpeechAt
                 self.answer = self.liveTranscript.turns.last?.text ?? ""
                 if !self.awaitingUser { self.phase = .speaking }
+            } else if event["type"] == "error", let refusal = transport?.refusal, !refusal.isEmpty {
+                self.notice = "GPT-Live: " + refusal
             }
         }
         let history = VoiceLiveProtocol.history(tools.app.transcript.messages.map { ($0.role, $0.text) })
@@ -806,7 +768,7 @@ final class VoiceConversation {
             if elapsed > 1.5, notice == nil { notice = Self.busyNotice }
             try await Task.sleep(for: .milliseconds(100))
         }
-        if notice == Self.busyNotice || notice == Self.localVoiceNotice { notice = nil }
+        if notice == Self.busyNotice { notice = nil }
         return true
     }
 
@@ -913,7 +875,9 @@ final class VoiceConversation {
     // MARK: Lifecycle
 
     private var voiceAPI: NativeVoiceAPI {
-        NativeVoiceAPI { [tools] path, body, rpc in try await tools.request(path, method: "POST", body: body, rpc: rpc) }
+        NativeVoiceAPI { [tools] path, body, rpc in
+            try await tools.request(path, method: body.isNull ? "GET" : "POST", body: body.isNull ? nil : body, rpc: rpc)
+        }
     }
     private func validate(_ attempt: UUID) throws {
         try Task.checkCancellation()

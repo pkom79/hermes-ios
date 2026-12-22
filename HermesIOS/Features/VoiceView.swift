@@ -53,7 +53,7 @@ struct VoiceView: View {
             .toolbar {
                 AppToolbarItem(placement: .topBarTrailing) {
                     AppMenu {
-                        AppMenuButton("GPT-Live · Stone · English") { conversation.chooseLive() }
+                        AppMenuButton("GPT-Live") { conversation.chooseLive() }
                             .accessibilityIdentifier("voice-use-live")
                         AppMenuButton("Standard voice for this call") { conversation.chooseStandard() }
                     } label: {
