@@ -356,6 +356,8 @@ final class AppModel {
     var showAgentsOnLaunch = false
     @ObservationIgnored private var widgetRefreshedAt = Date.distantPast
     @ObservationIgnored private var widgetUnavailable = false
+    /// What the Share sheet, Siri and Shortcuts were last told.
+    @ObservationIgnored var publishedAgents: AgentDirectory?
 
     /// `hermesios://voice` opens a call; any other widget link just opens the app.
     func handle(url: URL) {
@@ -892,7 +894,7 @@ final class AppModel {
     /// Chained voice turns pass `voiceTurn` (Hermes' fast `auxiliary.voice_chat` route);
     /// `interrupted` marks a turn that follows a barge-in over the previous reply.
     func sendVoice(_ text: String, liveContext: String? = nil, voiceTurn: Bool = false, interrupted: Bool = false) async throws -> String {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw RPCFailure("No words detected.") }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw RPCFailure("No words were heard. Try again.") }
         return try await submit(text, consumeDraft: false, liveContext: liveContext, voiceTurn: voiceTurn, interrupted: interrupted)
     }
 
@@ -1525,6 +1527,7 @@ final class AppModel {
 
     func persistNow() async {
         guard !demo, let activeConnection else { return }
+        publishAgents()
         let connection = activeConnection.id.uuidString
         saveCurrent()
         workspace.profiles = profiles; workspace.sessions = sessions; workspace.historyIndex = historyIndex
@@ -1571,6 +1574,7 @@ final class AppModel {
         Keychain.delete(connection.id.uuidString)
         NotificationKeyStore.remove(for: connection.id)
         connections.removeAll { $0.id == connection.id }
+        publishAgents()
         try? await cache.remove(connection.id.uuidString + "-avatars")
         await cache.removeChats(connection: connection.id.uuidString)
         do { try await cache.remove(connection.id.uuidString); try await cache.remove(connection.id.uuidString + "-groups"); try await cache.save(connections, key: "connections") }

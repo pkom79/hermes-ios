@@ -59,7 +59,7 @@ async def main():
         row = rows[0]
         assert row['session'] == stored, row                        # open_conversation=true -> current conversation
         payload = push.notification_payload(row)
-        assert payload['aps']['alert'] == {'title': 'Chercheur', 'body': 'Nouveau message'}, payload['aps']
+        assert payload['aps']['alert'] == {'title': push.BRAND, 'body': push.GENERIC['tool']}, payload['aps']
         assert payload['hermes']['kind'] == 'tool' and payload['hermes']['session_id'] == stored
         plain = push.decrypt_content(KEY, row['event'], payload['hermes']['enc'])
         assert plain == {'agent': 'Chercheur', 'conversation': 'Audit', 'preview': 'Rapport prêt : 42 erreurs corrigées'}, plain

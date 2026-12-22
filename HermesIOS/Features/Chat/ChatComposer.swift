@@ -148,7 +148,7 @@ struct ChatComposer: View, Equatable {
                 }
                 let words = try await api.transcribe(data, mimeType: recorder.mimeType)
                 guard id == captureID, context == model.attachmentContext else { return }
-                guard !words.isEmpty else { throw RPCFailure("No speech detected. Try again.") }
+                guard !words.isEmpty else { throw RPCFailure("No words were heard. Try again.") }
                 model.draft += (model.draft.last?.isWhitespace == false ? " " : "") + words
                 model.draftChanged()
             } catch {
@@ -376,25 +376,28 @@ struct ChatComposer: View, Equatable {
             .disabled(state.voiceDisabled).opacity(state.voiceDisabled ? 0.45 : 1)
     }
 
+    /// Stop needs a connection. A message written offline can wait, also while a run is still going.
+    private var stops: Bool { state.running && !state.later }
+
     private var sendButton: some View {
         Button {
             Task {
                 // Read live state at tap time rather than the last rendered value.
-                if state.running { if model.transcript.running { await model.interrupt() } }
-                else if model.transcript.running { return }
-                else if model.canSendLater { Haptics.send(); willSend(); model.sendLater() }
+                if state.later { if model.canSendLater { Haptics.send(); willSend(); model.sendLater() } }
+                else if state.running { if model.transcript.running { await model.interrupt() } }
+                else if model.transcript.running || model.canSendLater { return }
                 else { Haptics.send(); willSend(); await model.send() }
             }
         } label: {
             Group {
-                if state.running && state.stopping { ProgressView().tint(.white) }
-                else { Image(systemName: state.running ? "stop.fill" : state.later ? "clock" : "arrow.up").font(.system(size: state.running ? 13 : 18, weight: .semibold)) }
+                if stops && state.stopping { ProgressView().tint(.white) }
+                else { Image(systemName: stops ? "stop.fill" : state.later ? "clock" : "arrow.up").font(.system(size: stops ? 13 : 18, weight: .semibold)) }
             }
             .foregroundStyle(.white).frame(width: 40, height: 40)
             .background(state.canSend || state.running || state.later ? AppTheme.blue : Color.secondary.opacity(0.28), in: Circle())
             .frame(width: 44, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(!state.canSend && !state.running && !state.later)
-            .accessibilityLabel(state.running ? (state.stopping ? "Stopping" : "Stop") : state.later ? "Send when connected" : "Send")
+            .accessibilityLabel(stops ? (state.stopping ? "Stopping" : "Stop") : state.later ? "Send when connected" : "Send")
             .accessibilityIdentifier("send-message")
     }
 }

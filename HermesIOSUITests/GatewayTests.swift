@@ -58,6 +58,7 @@ final class GatewayTests: XCTestCase {
 
     func testMessageWrittenOfflineWaitsAndSendsOnce() async throws {
         startChat()
+        XCTAssertTrue(reply(to: send("BEFORE")).waitForExistence(timeout: 40))
         try await control("set?mode=refuse&clear=1")
         waitForStatus("Offline · Saved copy")
         let text = send("OFFLINE")

@@ -424,7 +424,7 @@ struct JSONFieldEditor: View {
     }
 
     private func save() {
-        guard let parsed = try? JSONValue.decode(Data(text.utf8)) else { invalid = "This JSON is not valid."; return }
+        guard let parsed = try? JSONValue.decode(Data(text.utf8)) else { invalid = "This JSON isn’t valid."; return }
         switch (parsed, expectsArray) {
         case (.array, true), (.object, false): invalid = nil
         default: invalid = expectsArray ? "Enter a JSON list in square brackets." : "Enter a JSON object, in curly braces."; return

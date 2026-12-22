@@ -47,7 +47,7 @@ extension AppModel {
         scheduleSave()
         do {
             let response = try await socket.call("prompt.btw", ["session_id": .string(owner.runtimeID), "text": .string(text)], sessionProfile: owner.profile)
-            guard !response["task_id"].string.isEmpty else { throw RPCFailure("Hermes did not confirm the side question.") }
+            guard !response["task_id"].string.isEmpty else { throw RPCFailure("Hermes didn’t confirm the side question.") }
             sides.accepted(id, task: response["task_id"].string, in: chat)
         } catch {
             // A closed connection already marked it as lost.

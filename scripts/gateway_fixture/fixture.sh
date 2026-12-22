@@ -96,7 +96,7 @@ gateway() {
         XDG_STATE_HOME="$folder/user/state" HERMES_GATEWAY_LOCK_DIR="$folder/user/locks" HERMES_HOME="$home" PYTHONDONTWRITEBYTECODE=1 \
         HERMES_SITE="$site" PYTHONPATH="$payload/hermes-agent:$site" \
         sandbox-exec -f "$folder/fixture.sb" "$python" -P -c "import os, site, sys; sys.argv[0]='hermes'; site.addsitedir(os.environ['HERMES_SITE']); from hermes_cli.main import main; sys.exit(main())" \
-        gateway run --sessions-only -v >> "$folder/gateway.log" 2>&1 &)
+        gateway run --sessions-only -v >> "$folder/gateway.log" 2>&1 &) > /dev/null 2>&1
     for _ in $(seq 1 180); do
         [[ "$(curl -s -o /dev/null -w '%{http_code}' -m 2 http://127.0.0.1:19333/api/status)" == 200 ]] && { echo "Gateway ready on 19333, app address http://127.0.0.1:19335"; return 0; }
         sleep 0.5

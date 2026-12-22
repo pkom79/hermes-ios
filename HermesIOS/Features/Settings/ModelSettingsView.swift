@@ -106,7 +106,7 @@ struct ModelPickerView: View {
                             guard let provider = store.providers.first(where: { $0["slug"].string == customProvider }) else { return }
                             pick(provider, customModel.trimmingCharacters(in: .whitespacesAndNewlines))
                         }.disabled(customModel.trimmingCharacters(in: .whitespaces).isEmpty || customProvider.isEmpty || working)
-                    } header: { Text("Custom model") } footer: { Text("For a model that the provider does not list yet.") }
+                    } header: { Text("Custom model") } footer: { Text("For a model the provider doesn’t list yet.") }
                 }
             }
         }.modernList().navigationTitle(title).navigationBarTitleDisplayMode(.inline)

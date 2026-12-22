@@ -43,7 +43,7 @@ final class PushNotifications {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         authorized = [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
         if !authorized {
-            for id in enabled { statuses[id] = "Allow notifications in iPhone settings." }
+            for id in enabled { statuses[id] = "Allow notifications in iPhone Settings." }
         }
         if authorized && !enabled.isEmpty { UIApplication.shared.registerForRemoteNotifications() }
         // Registering rotates the encryption key and costs one request per connection: only when something changed,
@@ -94,7 +94,7 @@ final class PushNotifications {
                 guard status["ready"].bool else { throw RPCFailure(Self.problem(status)) }
                 let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
                 authorized = granted
-                guard granted else { throw RPCFailure("Allow notifications in iPhone settings.") }
+                guard granted else { throw RPCFailure("Allow notifications in iPhone Settings.") }
                 enabled.insert(connection.id); save()
                 statuses[connection.id] = "Connecting to Apple notifications…"
                 UIApplication.shared.registerForRemoteNotifications()
@@ -223,7 +223,7 @@ final class PushNotifications {
                         let key = secure ? NotificationKeyStore.generateKey() : nil
                         if let key { body["key"] = .string(key.base64EncodedString()) }
                         let result = try await http.request(Self.path + "/devices", method: "PUT", body: .object(body))
-                        guard result["registered"].bool else { throw RPCFailure("The server did not confirm registration for notifications.") }
+                        guard result["registered"].bool else { throw RPCFailure("The server didn’t confirm that alerts are on. Try again.") }
                         // The server now holds the new key: keep the same one on this side. If the keychain
                         // refuses it, the next registration rotates again and pushes stay generic until then.
                         let stored = key.map { NotificationKeyStore.store($0, for: connection.id) } ?? false

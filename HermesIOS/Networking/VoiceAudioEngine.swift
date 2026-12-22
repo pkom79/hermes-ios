@@ -84,7 +84,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
                 try session.setCategory(.playback, mode: .spokenAudio)
                 try session.setActive(true)
                 let engine = AVAudioEngine(), player = AVAudioPlayerNode()
-                guard let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1) else { throw RPCFailure("Audio format unavailable.") }
+                guard let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1) else { throw RPCFailure("This audio format isn’t supported.") }
                 engine.attach(player); engine.connect(player, to: engine.mainMixerNode, format: format)
                 let state = self.state
                 engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in state.acceptOutput(buffer, generation: generation) }
@@ -159,7 +159,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
     /// Split a bounded websocket frame before decoding: even a large frame cannot queue
     /// minutes of PCM. Backpressure also keeps stop/barge-in responsive between 200ms blocks.
     func enqueuePCM(_ data: Data, sampleRate: Double, id: UUID) async throws -> Bool {
-        guard data.count <= 2 * 1024 * 1024 else { throw RPCFailure("Hermes voice block too large.") }
+        guard data.count <= 2 * 1024 * 1024 else { throw RPCFailure("Hermes sent more audio at once than this app can play.") }
         let blockBytes = max(2, Int(sampleRate * 0.2) * 2)
         var offset = 0
         var scheduled = false
@@ -185,7 +185,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
     func finishPCM(id: UUID) async throws {
         try await onQueue {
             try self.validateOutput(id)
-            guard self.pcmCarry == nil else { throw RPCFailure("Hermes audio stream is incomplete.") }
+            guard self.pcmCarry == nil else { throw RPCFailure("Part of Hermes’ audio is missing.") }
             _ = try self.convertOnQueue(nil, end: true, id: id)
         }
     }
@@ -198,7 +198,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
             guard dataURL.utf8.count <= 32 * 1024 * 1024,
                   let comma = dataURL.firstIndex(of: ","),
                   let data = Data(base64Encoded: String(dataURL[dataURL.index(after: comma)...])),
-                  !data.isEmpty else { throw RPCFailure("Hermes did not return readable audio.") }
+                  !data.isEmpty else { throw RPCFailure("Hermes sent audio this app can’t read.") }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("hermes-speech-\(UUID().uuidString)")
             do {
                 try data.write(to: url, options: .atomic)
@@ -208,7 +208,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
                       Double(file.length) / format.sampleRate <= 600,
                       let output = self.outputFormat,
                       let converter = AVAudioConverter(from: format, to: output) else {
-                    throw RPCFailure("This audio cannot be played in voice mode.")
+                    throw RPCFailure("This audio can’t be played in a call.")
                 }
                 try self.validateOutput(id)
                 self.audioFile = file; self.audioFileURL = url; self.converter = converter
@@ -265,7 +265,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
             guard (8000...96000).contains(inputFormat.sampleRate), inputFormat.channelCount > 0,
                   inputFormat.commonFormat == .pcmFormatFloat32,
                   let output = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1) else {
-                throw RPCFailure("No compatible audio input is available.")
+                throw RPCFailure("No microphone is available.")
             }
             state.configure(sampleRate: inputFormat.sampleRate, generation: generation)
             let route = session.currentRoute
@@ -405,12 +405,12 @@ final class VoiceAudioEngine: @unchecked Sendable {
 
     private func validateOutput(_ id: UUID) throws {
         guard state.isOutput(id), playbackID == id else { throw CancellationError() }
-        guard engine?.isRunning == true else { throw RPCFailure("The audio playback was interrupted.") }
+        guard engine?.isRunning == true else { throw RPCFailure("Playback was interrupted.") }
         if let failure = state.snapshot().failure { throw RPCFailure(failure) }
     }
 
     private func decodePCMOnQueue(_ data: Data, id: UUID) throws -> Bool {
-        guard let converter else { throw RPCFailure("Vocal flow is not ready.") }
+        guard let converter else { throw RPCFailure("The voice isn’t ready yet. Try again.") }
         var bytes = Data()
         if let carry = pcmCarry { bytes.append(carry) }
         bytes.append(data)
@@ -429,12 +429,12 @@ final class VoiceAudioEngine: @unchecked Sendable {
     }
 
     @discardableResult private func convertOnQueue(_ input: AVAudioPCMBuffer?, end: Bool, id: UUID) throws -> Bool {
-        guard let converter, let outputFormat else { throw RPCFailure("Vocal flow is not ready.") }
+        guard let converter, let outputFormat else { throw RPCFailure("The voice isn’t ready yet. Try again.") }
         var supplied = false, scheduled = false
         // Input blocks are <=200ms. This bound is ample even for 8kHz → 48kHz,
         // and prevents a faulty converter from spinning indefinitely on the audio queue.
         for _ in 0..<16 {
-            guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: 4096) else { throw RPCFailure("Insufficient audio memory.") }
+            guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: 4096) else { throw RPCFailure("This iPhone is out of memory for audio.") }
             var error: NSError?
             let status = converter.convert(to: output, error: &error) { _, inputStatus in
                 if !supplied, let input {
@@ -444,7 +444,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
                 return nil
             }
             if let error { throw error }
-            if status == .error { throw RPCFailure("Audio conversion failed.") }
+            if status == .error { throw RPCFailure("This audio couldn’t be converted.") }
             if output.frameLength > 0 {
                 try validateOutput(id)
                 let duration = Double(output.frameLength) / outputFormat.sampleRate
@@ -458,7 +458,7 @@ final class VoiceAudioEngine: @unchecked Sendable {
             }
             if status == .inputRanDry || status == .endOfStream { return scheduled }
         }
-        throw RPCFailure("The audio conversion could not end.")
+        throw RPCFailure("This audio couldn’t be converted.")
     }
 
     private func fillFileOnQueue(id: UUID) throws {
@@ -475,9 +475,9 @@ final class VoiceAudioEngine: @unchecked Sendable {
                 return
             }
             let count = AVAudioFrameCount(min(remaining, AVAudioFramePosition(file.processingFormat.sampleRate * 0.2)))
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: count) else { throw RPCFailure("Insufficient audio memory.") }
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: count) else { throw RPCFailure("This iPhone is out of memory for audio.") }
             try file.read(into: buffer, frameCount: count)
-            guard buffer.frameLength > 0 else { throw RPCFailure("This audio is incomplete.") }
+            guard buffer.frameLength > 0 else { throw RPCFailure("Part of this audio is missing.") }
             _ = try convertOnQueue(buffer, end: false, id: id)
         }
         Self.queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in

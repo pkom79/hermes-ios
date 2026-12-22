@@ -121,7 +121,7 @@ extension AppModel {
                 save()
                 do {
                     let live = try await socket.call("session.resume", ["profile": .string(chat.profile), "session_id": .string(chat.storedID), "omit_messages": true, "close_on_disconnect": false])
-                    guard !live["session_id"].string.isEmpty else { throw RPCFailure("Hermes did not open this chat.", code: 4000) }
+                    guard !live["session_id"].string.isEmpty else { throw RPCFailure("Hermes didn’t open this chat.", code: 4000) }
                     PushNotifications.shared.expect(sent.submissionID, text: sent.wireText, in: chat, over: http)
                     _ = try await socket.call("prompt.submit", Self.submission(sent, runtime: live["session_id"].string, queued: true), sessionProfile: chat.profile)
                     sent.delivery = .confirmed

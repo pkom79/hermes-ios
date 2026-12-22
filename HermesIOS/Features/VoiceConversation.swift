@@ -771,7 +771,7 @@ final class VoiceConversation {
                 // must not cancel backend actions or discard their final result.
                 phase = .thinking
                 transport.mark("hermes_submit")
-                try transport.send(VoiceLiveProtocol.append("thinking", delegation: next.id, content: "Hermes examines the application. Work is not yet complete."))
+                try transport.send(VoiceLiveProtocol.append("thinking", delegation: next.id, content: "Hermes is working on the request. It isn’t finished yet."))
                 guard try await waitForHermes(attempt, transport: transport) else {
                     try transport.send(VoiceLiveProtocol.append("commentary", delegation: next.id,
                         content: "Hermes is still busy with another task. this request has not been transmitted."))
@@ -784,7 +784,7 @@ final class VoiceConversation {
                 catch {
                     try validate(attempt)
                     replyOpen = false; notice = error.localizedDescription; phase = .listening
-                    try transport.send(VoiceLiveProtocol.append("commentary", delegation: next.id, content: "The application could not be forwarded to Hermes."))
+                    try transport.send(VoiceLiveProtocol.append("commentary", delegation: next.id, content: "The request couldn’t be passed on to Hermes."))
                     continue
                 }
                 transport.mark("hermes_admitted")
