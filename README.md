@@ -16,7 +16,11 @@ Hermès iOS connects directly to [Hermes Agent](https://github.com/NousResearch/
 - Direct connection to the official `hermes serve` backend, including Tailscale IPs, MagicDNS, HTTPS and reverse-proxy path prefixes.
 - Native password authentication, session credentials in the iOS Keychain, fresh single-use WebSocket tickets, and the existing legacy session-token path.
 - Streaming chat, Markdown and code blocks, copy/share, expandable tool activity, cancellation, approvals, clarification and secret input. Send errors stay next to the composer; changing the conversation's workspace uses a brief confirmation banner.
-- Thumb-first navigation: send/stop sits beside the text, with attachments, profile, history, tools and voice in a second row inside the composer. The header names the conversation. No bottom tab bar.
+- **Now**: one list of what needs you, what failed, what is running and what finished, across every agent.
+- Messages that say where they are: sending, waiting for a connection, not received, or confirming. Retry reuses the same ID, so nothing is sent twice.
+- Side chats: ask about the open conversation without interrupting it. They are saved with the chat and readable offline.
+- Ask an agent from Siri, Shortcuts or the Share sheet of another app.
+- Four tabs: Chat, History, Agents and Tools. Send/stop sits beside the text, with attachments and voice in the same field.
 - A quick agent picker with pinned and recent profiles, gateway context and unread indicators. One Menu sheet holds the current agent, up to three editable shortcuts, Work, My agents and App sections, and a search across tools and agent settings.
 - Compact conversation history with All, Unread and Archives filters. Local reading markers survive restarts and stay isolated by gateway and profile; opening a chat is distinct from an agent actually working or waiting for approval.
 - Cached conversations and per-chat drafts stay visible while reconnecting. Ordered replay deduplicates missing events. Uncertain sends are never automatically repeated.
@@ -35,7 +39,7 @@ Hermès iOS connects directly to [Hermes Agent](https://github.com/NousResearch/
 - A warm animated voice presence, clear listening/thinking/speaking states and an expandable transcript. The small Canvas animation is isolated from streaming text, uses a 24 fps clock and respects Reduce Motion.
 - Light/dark appearance, native controls, VoiceOver labels and an offline interactive preview.
 
-The first UI is in French. Contributions for localization are welcome.
+The interface is in English.
 
 Before the addition of WebRTC, the last measured installed device build was: approximately **6.3 MB**, unpacked and development-signed. [Validation results](docs/VALIDATION.md).
 
@@ -45,7 +49,7 @@ Requirements: macOS, Xcode 16 or later with a matching iOS simulator runtime, an
 
 1. Clone this repository and open `HermesIOS.xcodeproj`.
 2. Select the **HermesIOS** scheme and an iPhone simulator. Run.
-3. Choose **Découvrir l’interface** for the offline preview, or connect your Hermes server using the [connection guide](docs/CONNECTING.md).
+3. Choose **Explore the demo** for the offline preview, or connect your Hermes server using the [connection guide](docs/CONNECTING.md).
 
 For an actual iPhone, select your development team in Signing & Capabilities and use your own bundle identifier. There is no App Store or TestFlight release yet.
 
@@ -88,4 +92,4 @@ MIT licensed. Hermès iOS is an independent community project, not an official N
 
 ## iPhone notifications
 
-Optional APNs support and a native Hermes observer extension are included. A notification opens its exact saved server, profile and conversation, including Bot Chat messages produced by cron. Actual delivery requires an Apple push key, push-capable signing and server setup; it is not enabled by installing the iOS client alone. See [notification setup and validation](docs/NOTIFICATIONS.md).
+Optional APNs support and a Hermes plugin are included. Alerts say which agent replied, failed, was cut off or needs you, and open that exact chat. Commands can be approved or denied from the alert. Actual delivery requires an Apple push key, push-capable signing and server setup; it is not enabled by installing the iOS client alone. See [notification setup and validation](docs/NOTIFICATIONS.md).
