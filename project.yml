@@ -35,8 +35,6 @@ targets:
         CODE_SIGN_ENTITLEMENTS: HermesIOS/Resources/HermesIOS.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
-    scheme:
-      testTargets: [HermesIOSUITests]
   HermesIOSNotificationService:
     type: app-extension
     platform: iOS
@@ -110,6 +108,7 @@ schemes:
         HermesIOSVoiceTests: [test]
     test:
       targets: [HermesIOSUITests, HermesIOSVoiceTests]
+      preferredScreenCaptureFormat: screenshots
       environmentVariables:
         HERMES_IOS_INTEGRATION: "1"
   HermesIOS:
@@ -119,3 +118,4 @@ schemes:
         HermesIOSUITests: [test]
     test:
       targets: [HermesIOSUITests]
+      preferredScreenCaptureFormat: screenshots

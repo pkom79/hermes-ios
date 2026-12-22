@@ -7,7 +7,8 @@ import Foundation
 /// Never put conversation text here: Live Activity pushes travel through Apple without end-to-end encryption.
 struct HermesActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
-        /// listening, thinking, speaking, waiting, paused (calls) · working, waiting, done (replies)
+        /// listening, thinking, speaking, waiting, paused (calls) · working, waiting, done, failed, stopped,
+        /// restarted (replies)
         var phase: String
         var title: String
         var detail: String
@@ -23,7 +24,17 @@ struct HermesActivityAttributes: ActivityAttributes {
             guard let updatedAt else { return "Open to check" }
             return "Last update \(Date(timeIntervalSince1970: updatedAt).formatted(date: .omitted, time: .shortened)). Open to check."
         }
-        var isFinished: Bool { phase == "done" }
+        /// How the work ended, or nil while it runs. Only finished work gets a checkmark.
+        var endSymbol: String? {
+            switch phase {
+            case "done": "checkmark"
+            case "failed": "exclamationmark"
+            case "stopped": "stop.fill"
+            case "restarted": "arrow.clockwise"
+            default: nil
+            }
+        }
+        var isFinished: Bool { endSymbol != nil }
     }
 
     var kind: String

@@ -27,7 +27,7 @@ struct HermesLiveActivity: Widget {
                 ActivityOrb(state: context.state, size: 22)
             } compactTrailing: {
                 if context.isStale && !context.state.isFinished { Image(systemName: "questionmark").font(.caption.weight(.bold)).foregroundStyle(ActivityStyle.accent) }
-                else if context.state.isFinished { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(ActivityStyle.accent) }
+                else if let symbol = context.state.endSymbol { Image(systemName: symbol).font(.caption.weight(.bold)).foregroundStyle(ActivityStyle.accent) }
                 else if context.state.muted { Image(systemName: "mic.slash.fill").font(.caption).foregroundStyle(ActivityStyle.accent) }
                 else { ActivityClock(state: context.state, stale: false).frame(maxWidth: 46) }
             } minimal: {
@@ -68,8 +68,8 @@ private struct ActivityOrb: View {
             if state.muted {
                 Image(systemName: "mic.slash.fill").font(.system(size: size * 0.34, weight: .bold)).foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.4), radius: 2)
-            } else if state.isFinished {
-                Image(systemName: "checkmark").font(.system(size: size * 0.38, weight: .bold)).foregroundStyle(.white)
+            } else if let symbol = state.endSymbol {
+                Image(systemName: symbol).font(.system(size: size * 0.38, weight: .bold)).foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.4), radius: 2)
             }
         }.accessibilityLabel(state.detail)
@@ -90,8 +90,8 @@ private struct ActivityClock: View {
     let state: HermesActivityAttributes.ContentState
     let stale: Bool
     var body: some View {
-        if state.isFinished {
-            Image(systemName: "checkmark").font(.callout.weight(.semibold)).foregroundStyle(ActivityStyle.accent)
+        if let symbol = state.endSymbol {
+            Image(systemName: symbol).font(.callout.weight(.semibold)).foregroundStyle(ActivityStyle.accent)
         } else if stale {
             Image(systemName: "questionmark.circle").font(.title3).foregroundStyle(.white.opacity(0.75)).accessibilityLabel("Not confirmed lately")
         } else {
