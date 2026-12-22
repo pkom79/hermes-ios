@@ -1,6 +1,6 @@
 @preconcurrency import UserNotifications
 
-/// Decrypts the end-to-end encrypted preview. No networking, no UI, no logging:
+/// Decrypts the end-to-end encrypted content and writes the alert. No networking, no UI, no logging:
 /// on any failure the generic fallback content is delivered unchanged.
 final class NotificationService: UNNotificationServiceExtension {
     private var contentHandler: ((UNNotificationContent) -> Void)?
@@ -22,11 +22,15 @@ final class NotificationService: UNNotificationServiceExtension {
         guard let data = try? JSONSerialization.data(withJSONObject: original.userInfo),
               let payload = try? JSONValue.decode(data), let envelope = NotificationEnvelope(payload),
               let enc = envelope.enc, let key = NotificationKeyStore.key(for: envelope.connectionID),
-              let text = NotificationCrypto.decrypt(enc, key: key, eventID: envelope.eventID),
+              let clear = NotificationCrypto.decrypt(enc, key: key, eventID: envelope.eventID),
+              let text = NotificationText(envelope, clear),
               let content = original.mutableCopy() as? UNMutableNotificationContent else { return original }
-        if !text.agent.isEmpty { content.title = text.agent }
-        content.subtitle = text.conversation
-        if !text.preview.isEmpty { content.body = text.preview }
+        content.title = text.title; content.subtitle = text.subtitle; content.body = text.body
+        // Approve and Deny exist only on an alert that shows the exact command.
+        if let command = text.command, let prompt = envelope.promptID {
+            content.categoryIdentifier = NotificationApproval.category
+            content.userInfo[NotificationApproval.payloadKey] = ["prompt_id": prompt, "command": command]
+        }
         return content
     }
 }

@@ -32,6 +32,21 @@ enum AppDestination: String, Identifiable, CaseIterable, Hashable {
         case .about: "Version and source code"
         }
     }
+    /// Other words people search with. Never shown.
+    var keywords: String {
+        switch self {
+        case .history: "conversations sessions search past"
+        case .routines: "cron jobs automations schedule tasks"
+        case .kanban: "tasks cards to do"
+        case .workspace: "documents repositories git"
+        case .groups: "team rooms together"
+        case .skills: "abilities plugins"
+        case .agents: "bots profiles"
+        case .connections: "gateway login address"
+        case .notifications: "alerts push previews"
+        case .about: "licenses"
+        }
+    }
     var symbol: String {
         switch self {
         case .history: "bubble.left.and.bubble.right"
@@ -245,7 +260,7 @@ struct MenuView: View {
     // MARK: Search
 
     @ViewBuilder private var results: some View {
-        let destinations = AppDestination.allCases.filter { matches("\($0.title) \($0.detail)") }
+        let destinations = AppDestination.allCases.filter { matches("\($0.title) \($0.detail) \($0.keywords)") }
         let pages = AgentSettingsPage.allCases.filter { matches("\($0.title) \($0.detail) \($0.keywords)") }
         let found = model.profiles.filter { (showHidden || $0.hidden != true || $0.name == model.profile) && matches("\($0.title) \($0.name) \($0.detail)") }
         let fields = store.map { store in store.keys.filter { SettingsCatalog.matches(query, key: $0, description: store.description($0)) } } ?? []

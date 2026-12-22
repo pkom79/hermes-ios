@@ -1018,6 +1018,7 @@ final class AppModel {
             try validate()
             var body = VoiceLiveProtocol.prompt(runtime: runtime, text: prompt, context: liveContext, voiceTurn: voiceTurn, interrupted: interrupted).object
             body["submission_id"] = optimistic.submissionID.map(JSONValue.string)
+            PushNotifications.shared.expect(optimistic.submissionID, text: prompt, in: chat, over: http)
             let receipt = try await socket.call("prompt.submit", .object(body), sessionProfile: chat.profile)
             imageCleanup[runtime] = nil
             try validate()
@@ -1028,6 +1029,7 @@ final class AppModel {
             // acknowledgement was delayed. Never downgrade that authoritative receipt.
             let delivery = transcript.submissionFailed(id: optimistic.id, error: error)
             if delivery == .confirmed { await persistNow(); return optimistic.id }
+            if delivery == .failed { PushNotifications.shared.stopExpecting(optimistic.submissionID, over: http) }
             if let refusal = error as? RPCFailure, refusal.sessionOwnedElsewhere {
                 // Hermes rejects ownership before admitting or persisting this prompt.
                 // Keep the draft, not a duplicate failed bubble in the transcript.
@@ -1099,6 +1101,7 @@ final class AppModel {
                 let result = try await socket.call("approval.respond", ["session_id": .string(selected.runtimeID), "prompt_id": request["prompt_id"], "execution_generation": request["execution_generation"], "choice": .string(choice)], sessionProfile: selected.profile)
                 guard ["resolved", "already_resolved"].contains(result["status"].string) else { throw RPCFailure("Hermes didn’t confirm your answer.") }
                 if generation == selectionGeneration { transcript.settlePrompt(request["prompt_id"].string) }
+                if result["status"].string == "already_resolved" { notice = NotificationApproval.Outcome.alreadyAnswered.message; return false }
             } else if !request["rpc_id"].isNull { try await socket.answerRequest(request["rpc_id"].string, result: ["choice": .string(choice)]) }
             else {
                 // Queue entry restored from `session.resume`: `resolved` is the number of entries settled.

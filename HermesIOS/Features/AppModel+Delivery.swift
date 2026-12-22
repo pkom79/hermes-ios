@@ -25,6 +25,7 @@ extension AppModel {
                     self.imageCleanup[chat.runtimeID, default: []].append(path)
                     _ = try await socket.call("image.attach", ["session_id": .string(chat.runtimeID), "path": .string(URL(fileURLWithPath: path).absoluteString)], sessionProfile: chat.profile)
                 }
+                PushNotifications.shared.expect(message.submissionID, text: message.wireText, in: chat, over: self.http)
                 let receipt = try await socket.call("prompt.submit", Self.submission(message, runtime: chat.runtimeID, queued: runs), sessionProfile: chat.profile)
                 self.imageCleanup[chat.runtimeID] = nil
                 guard selection == self.selectionGeneration else { return }
@@ -32,7 +33,9 @@ extension AppModel {
                 await self.releaseAttachments(of: message.id)
             } catch {
                 guard selection == self.selectionGeneration, self.socket === socket else { return }
-                if self.transcript.submissionFailed(id: message.id, error: error) == .uncertain, self.state == .connected { self.reattachSelected() }
+                let delivery = self.transcript.submissionFailed(id: message.id, error: error)
+                if delivery == .failed { PushNotifications.shared.stopExpecting(message.submissionID, over: self.http) }
+                if delivery == .uncertain, self.state == .connected { self.reattachSelected() }
             }
             await self.persistNow()
         }
@@ -119,12 +122,14 @@ extension AppModel {
                 do {
                     let live = try await socket.call("session.resume", ["profile": .string(chat.profile), "session_id": .string(chat.storedID), "omit_messages": true, "close_on_disconnect": false])
                     guard !live["session_id"].string.isEmpty else { throw RPCFailure("Hermes did not open this chat.", code: 4000) }
+                    PushNotifications.shared.expect(sent.submissionID, text: sent.wireText, in: chat, over: http)
                     _ = try await socket.call("prompt.submit", Self.submission(sent, runtime: live["session_id"].string, queued: true), sessionProfile: chat.profile)
                     sent.delivery = .confirmed
                 } catch {
                     let failure = error as? RPCFailure
                     sent.delivery = failure?.alreadyAdmitted == true ? .confirmed : failure?.rejectsPromptBeforeAdmission == true ? .failed : .uncertain
                     sent.problem = sent.delivery == .failed ? failure?.message : nil
+                    if sent.delivery == .failed { PushNotifications.shared.stopExpecting(sent.submissionID, over: http) }
                 }
                 if let open = selected, key(open.profile, open.storedID) == chatKey { reattachSelected(); return }
                 save()
@@ -148,22 +153,26 @@ extension AppModel {
         draft = ""; chatError = nil; draftChanged()
         await persistNow()
         do {
+            PushNotifications.shared.expect(message.submissionID, text: text, in: chat, over: http)
             let receipt = try await socket.call("prompt.submit", Self.submission(message, runtime: chat.runtimeID, queued: true), sessionProfile: chat.profile)
             guard selection == selectionGeneration else { return }
             transcript.accepted(id: message.id, receipt: receipt)
-            if steer, receipt["status"].string == "queued" { await handToRun(admission: receipt["admission_id"].string, submission: message.submissionID ?? "", chat: chat, on: socket) }
+            if steer, receipt["status"].string == "queued" { await handToRun(admission: receipt["admission_id"].string, submission: message.submissionID ?? "", text: text, chat: chat, on: socket) }
             else if steer, let index = transcript.messages.firstIndex(where: { $0.id == message.id }) { transcript.messages[index].intent = nil }   // the run had just ended
         } catch {
             guard selection == selectionGeneration else { return }
-            if transcript.submissionFailed(id: message.id, error: error) == .uncertain, state == .connected, self.socket === socket { reattachSelected() }
+            let delivery = transcript.submissionFailed(id: message.id, error: error)
+            if delivery == .failed { PushNotifications.shared.stopExpecting(message.submissionID, over: http) }
+            if delivery == .uncertain, state == .connected, self.socket === socket { reattachSelected() }
         }
         scheduleSave()
     }
 
-    private func handToRun(admission: String, submission: String, chat: ChatSnapshot, on socket: HermesSocket) async {
+    private func handToRun(admission: String, submission: String, text: String, chat: ChatSnapshot, on socket: HermesSocket) async {
         let selection = selectionGeneration
         do {
             _ = try await socket.call("prompt.steer_queued", ["session_id": .string(chat.runtimeID), "admission_id": .string(admission)], sessionProfile: chat.profile)
+            PushNotifications.shared.expect(submission, text: text, in: chat, over: http, steering: true)
             if selection == selectionGeneration { transcript.queued.removeAll { $0.id == admission } }
         } catch let refusal as RPCFailure where refusal.rejectsPromptBeforeAdmission {
             guard selection == selectionGeneration else { return }
@@ -222,7 +231,9 @@ extension AppModel {
     }
 
     func removeQueued(_ item: Transcript.Queued) async {
-        if await control("prompt.cancel", ["admission_id": .string(item.id)]) != nil { transcript.queued.removeAll { $0.id == item.id } }
+        guard await control("prompt.cancel", ["admission_id": .string(item.id)]) != nil else { return }
+        transcript.queued.removeAll { $0.id == item.id }
+        PushNotifications.shared.stopExpecting(item.submissionID, over: http)
     }
 
     /// Hermes files the edited message at the end of the queue, under a new ID.
@@ -230,7 +241,11 @@ extension AppModel {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
         guard text != item.text else { return true }
-        return await control("prompt.replace_queued", ["admission_id": .string(item.id), "submission_id": .string(UUID().uuidString), "text": .string(text)]) != nil
+        let submission = UUID().uuidString, chat = selected
+        guard await control("prompt.replace_queued", ["admission_id": .string(item.id), "submission_id": .string(submission), "text": .string(text)]) != nil else { return false }
+        PushNotifications.shared.stopExpecting(item.submissionID, over: http)
+        if let chat { PushNotifications.shared.expect(submission, text: text, in: chat, over: http) }
+        return true
     }
 
     func steerQueued(_ item: Transcript.Queued) async {
@@ -238,7 +253,7 @@ extension AppModel {
         var message = ChatMessage(role: "user", text: item.text, submissionID: item.submissionID, intent: .steer)
         message.createdAt = Date()
         transcript.messages.append(message)
-        await handToRun(admission: item.id, submission: item.submissionID, chat: chat, on: socket)
+        await handToRun(admission: item.id, submission: item.submissionID, text: item.text, chat: chat, on: socket)
     }
 
     func sendHeldQueue() async {

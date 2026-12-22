@@ -1,13 +1,14 @@
 import Foundation
 
-/// Tells the push plugin which conversation Maxime is looking at (or talking to), so the server
+/// Tells the push plugin which conversation is on screen (or talking to), so the server
 /// skips the automatic alert for it. Best effort: failures are silent and never block the UI.
 @MainActor
 final class PresenceBeacon {
     struct Target: Equatable { let connectionID: UUID; let profile: String; let sessionID: String }
 
     static let interval: Duration = .seconds(45)
-    static let ttl = 120
+    /// Long enough for one lost beat, short enough that a phone that vanished is told soon.
+    static let ttl = 75
     private static let path = "/api/plugins/hermes-ios-push/presence"
 
     private let client: () -> HermesHTTP?

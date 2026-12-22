@@ -168,6 +168,7 @@ class Expected(BaseModel):
     session_id: str = Field(pattern=SAFE_NAME)
     submission_id: str = Field(pattern=SAFE_NAME)
     digest: str = Field(default="", pattern=r"^([0-9a-f]{64})?$")      # SHA-256 of the text, to match the right turn
+    current: bool = False      # the message was handed to the run already going: tell how that one ends
 
 
 class DeviceKey(BaseModel):
@@ -262,7 +263,7 @@ async def test_alert(request: Request):
 async def put_expected(request: Request):
     body = await _body(Expected, request)
     await asyncio.to_thread(service.Store().expect, str(body.installation_id).upper(), str(body.connection_id).upper(),
-                            body.profile, body.session_id, body.submission_id, body.digest)
+                            body.profile, body.session_id, body.submission_id, body.digest, body.current)
     return {"ok": True}
 
 

@@ -6,14 +6,22 @@ public struct NotificationContent: Codable, Equatable, Sendable {
     public var agent: String
     public var conversation: String
     public var preview: String
-    public init(agent: String, conversation: String, preview: String) {
+    /// Approvals: the exact command, the request it belongs to and when it runs out (seconds since 1970).
+    public var command: String?
+    public var prompt: String?
+    public var deadline: Double?
+    public init(agent: String, conversation: String, preview: String, command: String? = nil, prompt: String? = nil, deadline: Double? = nil) {
         self.agent = agent; self.conversation = conversation; self.preview = preview
+        self.command = command; self.prompt = prompt; self.deadline = deadline
     }
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         agent = try c.decodeIfPresent(String.self, forKey: .agent) ?? ""
         conversation = try c.decodeIfPresent(String.self, forKey: .conversation) ?? ""
         preview = try c.decodeIfPresent(String.self, forKey: .preview) ?? ""
+        command = try c.decodeIfPresent(String.self, forKey: .command)
+        prompt = try c.decodeIfPresent(String.self, forKey: .prompt)
+        deadline = try c.decodeIfPresent(Double.self, forKey: .deadline)
     }
 }
 

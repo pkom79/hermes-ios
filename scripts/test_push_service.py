@@ -1188,6 +1188,18 @@ class LiveHooks(LiveFixture):
         self.begin(); self.expect(); self.end()
         self.assertEqual(len(self.alerts()), 1)
 
+    def test_a_message_handed_to_a_run_tells_how_that_run_ends(self):
+        self.begin('typed on the Mac', turn='T0')
+        with self.store.connect() as db:
+            db.execute('UPDATE turns SET started=started-600')
+        self.expect('M1', text='use the short version', current=True)
+        self.end(turn='T0')
+        self.assertEqual([r['kind'] for r in self.alerts()], ['turn'])
+        # Queued first, then handed over: the same message, now tied to the run.
+        self.begin('again', turn='T1'); self.expect('M2', now=time.time() + 60); self.expect('M2', current=True)
+        self.end(turn='T1')
+        self.assertEqual(len(self.alerts()), 2)
+
     def test_a_forgotten_or_stopped_message_never_alerts(self):
         self.expect(); self.store.forget_expected(self.installation, 'M1'); self.begin(); self.end()
         self.expect('M2'); self.begin(turn='T2'); self.end(turn='T2', completed=False, interrupted=True)

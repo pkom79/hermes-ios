@@ -48,6 +48,8 @@ targets:
           - NotificationCrypto.swift
           - NotificationEnvelope.swift
           - NotificationKeyStore.swift
+          - NotificationTarget.swift
+          - NotificationText.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.hermesios.HermesIOS.NotificationService

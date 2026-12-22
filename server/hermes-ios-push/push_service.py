@@ -742,17 +742,18 @@ class Store:
 
     # -- replies a phone is waiting for
 
-    def expect(self, installation, connection, profile, session, submission, digest="", now=None):
-        """The phone is sending this message and wants to know how the reply ends."""
+    def expect(self, installation, connection, profile, session, submission, digest="", current=False, now=None):
+        """The phone is sending this message and wants to know how the reply ends. `current`: it went into the run
+        already going, so that run's end is the news."""
         now = now or time.time()
         with self.connect(immediate=True) as db:
             db.execute("DELETE FROM expected WHERE created < ?", (now - MAX_AGE,))
             if db.execute("INSERT OR IGNORE INTO expected(installation,connection,profile,session,submission,digest,created) "
-                          "VALUES (?,?,?,?,?,?,?)", (installation, connection, profile, session, submission, digest, now)).rowcount == 0:
+                          "VALUES (?,?,?,?,?,?,?)", (installation, connection, profile, session, submission, digest, now)).rowcount == 0 and not current:
                 return
             # The reply can start before this request arrives: tie it to a turn that began a moment ago.
             turn = db.execute("SELECT turn FROM turns WHERE profile=? AND session=? AND routine=0 AND started > ? "
-                              "ORDER BY started DESC LIMIT 1", (profile, session, now - LATE_EXPECT)).fetchone()
+                              "ORDER BY started DESC LIMIT 1", (profile, session, 0 if current else now - LATE_EXPECT)).fetchone()
             if turn and not db.execute("SELECT 1 FROM expected WHERE installation=? AND connection=? AND turn=?",
                                        (installation, connection, turn["turn"])).fetchone():
                 db.execute("UPDATE expected SET turn=? WHERE installation=? AND connection=? AND submission=?",

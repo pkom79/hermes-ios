@@ -20,10 +20,23 @@ struct NotificationsView: View {
                         if let status = push.statuses[connection.id] {
                             Text(status).font(.caption).foregroundStyle(.secondary)
                         }
+                        if push.enabled.contains(connection.id) {
+                            Button("Send a test alert") { Task { await push.sendTest(to: connection) } }
+                                .font(.subheadline).buttonStyle(.borderless).disabled(push.busy.contains(connection.id))
+                                .accessibilityIdentifier("test-alert")
+                        }
                     }.padding(.vertical, 4)
                 }
             } header: { Text("Your servers") } footer: {
-                Text("Previews are encrypted, so only this iPhone can read them. Without an HTTPS or Tailscale address, alerts don’t show a preview. Each server needs the Hermes PK Push extension.")
+                Text("Each server needs the Hermes PK Push extension.")
+            }
+            Section {
+                Toggle("Show previews", isOn: Binding(get: { push.previews }, set: { value in Task { await push.setPreferences(previews: value) } }))
+                    .accessibilityIdentifier("alert-previews")
+                Toggle("Routine results", isOn: Binding(get: { push.routines }, set: { value in Task { await push.setPreferences(routines: value) } }))
+                    .accessibilityIdentifier("alert-routines")
+            } header: { Text("What alerts show") } footer: {
+                Text("A preview adds the chat’s name and the first words of a reply. Approvals always show the command. Everything is encrypted, so only this iPhone can read it.")
             }
             Section {
                 Button("Try again") { Task { await push.configure(connections) } }
