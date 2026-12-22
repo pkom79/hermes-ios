@@ -23,12 +23,14 @@ final class HermesSocket {
     private var deadlines: [String: Task<Void, Never>] = [:]
     private(set) var epoch: String?
     private(set) var sessionAuthority = false
+    /// Chats with an image uploaded on this connection. Hermes would add it to the next message that doesn't list its own images.
+    var imagesUploaded: Set<String> = []
     /// Server→client request methods this backend may send (from `client.capabilities`).
     private(set) var serverRequestMethods: Set<String> = []
 
     func open(http: HermesHTTP) async throws {
         close()
-        sessionAuthority = false
+        sessionAuthority = false; imagesUploaded = []
         requests = ServerRequests()
         let request = try await http.socketRequest()
         let ws = http.socketSession.webSocketTask(with: request)
@@ -105,6 +107,11 @@ final class HermesSocket {
     func call(_ method: String, _ params: JSONValue = [:], sessionProfile: String? = nil, timeout: Double = 40) async throws -> JSONValue {
         guard socket != nil else { throw RPCFailure("Connecting to Hermes…", code: -1) }
         let id = UUID().uuidString
+        var params = params
+        if method == "prompt.submit", imagesUploaded.contains(params["session_id"].string), case .object(var body) = params, body["attachments"] == nil {
+            body["attachments"] = .null
+            params = .object(body)
+        }
         let payload = SessionWire.parameters(method, params, authority: sessionAuthority, requestID: id, sessionProfile: sessionProfile)
         let frame: JSONValue = ["jsonrpc": "2.0", "id": .string(id), "method": .string(method), "params": payload]
         return try await withTaskCancellationHandler {

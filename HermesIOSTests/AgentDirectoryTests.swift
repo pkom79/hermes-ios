@@ -36,3 +36,18 @@ final class AgentDirectoryTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(AgentDirectory.self, from: JSONEncoder().encode(saved)), saved)
     }
 }
+
+final class SubmittedImagesTests: XCTestCase {
+    func testOnlyImagesOnASharedGatewayAreNamedInTheMessage() throws {
+        var photo = DraftAttachment(name: "photo.jpg", mimeType: "image/jpeg", size: 10)
+        XCTAssertTrue([photo].submitted.isEmpty, "Nothing to name before the upload")
+        photo.remotePath = "/cache/upload.jpg"
+        XCTAssertTrue([photo].submitted.isEmpty, "Other gateways keep the image with the chat")
+        photo.remoteMime = "image/jpeg"
+        let file = DraftAttachment(name: "notes.txt", mimeType: "text/plain", size: 3, remotePath: "/files/notes.txt", remoteReference: "@file:notes.txt")
+        XCTAssertEqual([file, photo].submitted, [["path": "/cache/upload.jpg", "mime": "image/jpeg"]])
+        // A message saved on the phone sends the same list on a retry after a relaunch.
+        let saved = try JSONDecoder().decode([DraftAttachment].self, from: JSONEncoder().encode([file, photo]))
+        XCTAssertEqual(saved.submitted, [file, photo].submitted)
+    }
+}

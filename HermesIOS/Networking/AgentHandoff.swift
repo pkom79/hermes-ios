@@ -33,6 +33,7 @@ final class AgentHandoff {
     private var chat = ""
     /// The complete message, once every file is on the server.
     private var prompt: String?
+    private var images: [DraftAttachment] = []
     private var asked = false
 
     init?(to choice: AgentDirectory.Choice, in directory: AgentDirectory) {
@@ -58,8 +59,9 @@ final class AgentHandoff {
             guard let prompt else { return }
             await expect(prompt, over: http)
             asked = true; submitting = true
-            _ = try await socket.call("prompt.submit", ["session_id": .string(session), "text": .string(prompt), "submission_id": .string(submission)],
-                                      sessionProfile: choice.profile)
+            var body: [String: JSONValue] = ["session_id": .string(session), "text": .string(prompt), "submission_id": .string(submission)]
+            if !images.isEmpty { body["attachments"] = .array(images.submitted) }
+            _ = try await socket.call("prompt.submit", .object(body), sessionProfile: choice.profile)
         } catch let refusal as RPCFailure where refusal.alreadyAdmitted {
             return
         } catch {
@@ -67,7 +69,7 @@ final class AgentHandoff {
             // Only Hermes' own refusal of this very message proves that an earlier attempt didn't arrive either.
             guard !asked || (submitting && refusal?.rejectsPromptBeforeAdmission == true) else { throw Failure.unconfirmed(choice.name) }
             // Nothing was asked in this chat yet: the next attempt starts clean, without files attached twice.
-            chat = ""; prompt = nil; asked = false
+            chat = ""; prompt = nil; images = []; asked = false
             if refusal?.code == 401 { throw Failure.notSent("Open Hermes PK and sign in again.") }
             throw Failure.notSent(refusal.map { $0.code == -1 ? "Hermes can’t be reached. Check Tailscale." : $0.message } ?? "Hermes can’t be reached. Check Tailscale.")
         }
@@ -90,16 +92,10 @@ final class AgentHandoff {
         var references = ""
         for file in files {
             let content = try await Task.detached(priority: .userInitiated) { "data:\(file.mimeType);base64," + (try Data(contentsOf: file.url)).base64EncodedString() }.value
-            let result = try await socket.call("file.attach", ["session_id": .string(session), "name": .string(file.name), "data_url": .string(content)],
-                                               sessionProfile: choice.profile, timeout: 90)
-            guard result["attached"].bool, !result["path"].string.isEmpty else { throw RPCFailure("Hermes didn’t accept \(file.name).") }
-            if file.isImage {
-                _ = try await socket.call("image.attach", ["session_id": .string(session), "path": .string(URL(fileURLWithPath: result["path"].string).absoluteString)],
-                                          sessionProfile: choice.profile)
-            } else {
-                guard !result["ref_text"].string.isEmpty else { throw RPCFailure("Hermes didn’t confirm \(file.name).") }
-                references += result["ref_text"].string + "\n\n"
-            }
+            let item = try await socket.upload(DraftAttachment(name: file.name, mimeType: file.mimeType, size: file.size), dataURL: content, to: session, profile: choice.profile)
+            if item.remoteMime != nil { images.append(item) }
+            else if item.isImage { try await socket.attachImage(item.remotePath ?? "", to: session, profile: choice.profile) }
+            else { references += (item.remoteReference ?? "") + "\n\n" }
         }
         return references
     }

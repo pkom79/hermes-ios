@@ -963,28 +963,30 @@ final class AppModel {
             }
         }
         // A timed-out image attach has a known path: detach it before any new turn.
-        for path in imageCleanup[runtime] ?? [] {
+        for path in socket.sessionAuthority ? [] : imageCleanup[runtime] ?? [] {
             _ = try await socket.call("image.detach", ["session_id": .string(runtime), "path": .string(path)], sessionProfile: chat.profile)
             try validate()
         }
         imageCleanup[runtime] = nil
         var refs: [String] = []
         var imagePaths: [String] = []
+        var uploaded: [DraftAttachment] = []
         do {
             for var item in pending {
-                if item.runtimeID != runtime || item.remotePath == nil {
+                // Files uploaded for the other kind of gateway are sent again.
+                if item.runtimeID != runtime || item.remotePath == nil || (item.isImage && socket.sessionAuthority != (item.remoteMime != nil)) {
                     let data = try await cache.attachment(item.id)
                     try validate()
                     let mime = item.mimeType
                     let dataURL = await Task.detached(priority: .userInitiated) { "data:\(mime);base64,\(data.base64EncodedString())" }.value
                     try validate()
-                    let result = try await socket.call("file.attach", ["session_id": .string(runtime), "name": .string(item.name), "data_url": .string(dataURL)], sessionProfile: chat.profile, timeout: 90)
+                    item = try await socket.upload(item, dataURL: dataURL, to: runtime, profile: chat.profile)
                     try validate()
-                    guard result["attached"].bool, !result["path"].string.isEmpty else { throw RPCFailure("Hermes didn’t accept the file.") }
-                    item.remotePath = result["path"].string; item.remoteReference = result["ref_text"].string; item.runtimeID = runtime
                     if let index = attachmentDrafts[draftKey]?.firstIndex(where: { $0.id == item.id }) { attachmentDrafts[draftKey]?[index] = item }
                     scheduleSave()
                 }
+                uploaded.append(item)
+                if item.remoteMime != nil { continue }
                 if item.isImage { imagePaths.append(item.remotePath!) }
                 else if let ref = item.remoteReference, !ref.isEmpty { refs.append(ref) }
                 else { throw RPCFailure("Hermes didn’t confirm the file.") }
@@ -993,9 +995,7 @@ final class AppModel {
                 imageCleanup[runtime, default: []].append(path)
                 await persistNow()
                 try validate()
-                // Hermes accepts file URLs; percent encoding also preserves spaces and quotes.
-                let quoted = URL(fileURLWithPath: path).absoluteString
-                _ = try await socket.call("image.attach", ["session_id": .string(runtime), "path": .string(quoted)], sessionProfile: chat.profile)
+                try await socket.attachImage(path, to: runtime, profile: chat.profile)
                 try validate()
             }
         } catch {
@@ -1007,7 +1007,7 @@ final class AppModel {
         // The ID is chosen and saved before the first attempt. Every retry of this message reuses it.
         var optimistic = ChatMessage(role: "user", text: display, delivery: .sending, submissionID: UUID().uuidString)
         optimistic.createdAt = Date(); optimistic.prompt = prompt == display ? nil : prompt
-        optimistic.attachments = pending.isEmpty ? nil : pending
+        optimistic.attachments = uploaded.isEmpty ? nil : uploaded
         transcript.messages.append(optimistic)
         if consumeDraft {
             draft = ""; workspace.drafts[draftKey] = ""; workspace.drafts[originalDraftKey] = ""
@@ -1020,6 +1020,7 @@ final class AppModel {
             try validate()
             var body = VoiceLiveProtocol.prompt(runtime: runtime, text: prompt, context: liveContext, voiceTurn: voiceTurn, interrupted: interrupted).object
             body["submission_id"] = optimistic.submissionID.map(JSONValue.string)
+            if !uploaded.submitted.isEmpty { body["attachments"] = .array(uploaded.submitted) }
             PushNotifications.shared.expect(optimistic.submissionID, text: prompt, in: chat, over: http)
             let receipt = try await socket.call("prompt.submit", .object(body), sessionProfile: chat.profile)
             imageCleanup[runtime] = nil

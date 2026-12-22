@@ -111,6 +111,7 @@
 		7D8C3F7C47D12C3797098D52 /* NotificationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70C3D4CBCE21007427CF5346 /* NotificationsView.swift */; };
 		7E3BD893B78BE11087AAB00E /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2978808F5B483F1D8D9CD9D6 /* WidgetSnapshot.swift */; };
 		7EFE62313F42242EB94E4FA3 /* PhoneAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87974C486547A508B8622998 /* PhoneAudio.swift */; };
+		7FC2581B142A58EE441AAE27 /* AttachmentUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FD100F8535AFC944FEEA960 /* AttachmentUpload.swift */; };
 		7FF4A09C14A27BFC619F7D3B /* NotificationKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8BBC0720EC796E9C661E8B0 /* NotificationKeyStore.swift */; };
 		82F7366D2BEEAC1336ACB473 /* VoiceTextCursor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33653FCB4712F78B59195DEF /* VoiceTextCursor.swift */; };
 		83C379CC804844BE37694A45 /* GroupsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 399BB0F5CE1F8FF278DE6053 /* GroupsView.swift */; };
@@ -192,6 +193,7 @@
 		EF502635B933E77692814F2D /* HermesSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A87F904778F7AD694B573F1 /* HermesSocket.swift */; };
 		EFBBE921CF52F2FBB2759188 /* ConfigurationValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19818CCC8AD6C15BBC328BA /* ConfigurationValue.swift */; };
 		F0048DAB0B890E67241B0C6C /* VoiceLiveProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FFBB999CB80F593A702DC86 /* VoiceLiveProtocol.swift */; };
+		F43978C356C8A3DE6136E968 /* AttachmentUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FD100F8535AFC944FEEA960 /* AttachmentUpload.swift */; };
 		F45C8E7B8021DB09980EF10A /* TurnStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FAEB51BF7CB93721DD548A2 /* TurnStatus.swift */; };
 		F6F4E6CC72851994C165964E /* NativeVoiceAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B104A4361ECD7B91A321759C /* NativeVoiceAPI.swift */; };
 		F73FD30D37068473C02A68C4 /* NotificationCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCC12C319AE764336787C8A1 /* NotificationCrypto.swift */; };
@@ -307,6 +309,7 @@
 		3EA94852EC7690453B6AC920 /* AskAgentIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskAgentIntent.swift; sourceTree = "<group>"; };
 		3F08E647D8D7185F6DC6AD56 /* VoiceDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDiagnostics.swift; sourceTree = "<group>"; };
 		3F4165D062BC4B8EED78E06A /* noriven_mois.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = noriven_mois.wav; sourceTree = "<group>"; };
+		3FD100F8535AFC944FEEA960 /* AttachmentUpload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentUpload.swift; sourceTree = "<group>"; };
 		412AFB769F89519D51306D58 /* fichiers.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = fichiers.wav; sourceTree = "<group>"; };
 		4140F253F6342BD71320743C /* MenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuView.swift; sourceTree = "<group>"; };
 		41C5AE38319FEB1DF5D09D55 /* noriven_compare.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = noriven_compare.wav; sourceTree = "<group>"; };
@@ -500,6 +503,7 @@
 			children = (
 				EA306713063BA41FC2BAE0DA /* AgentHandoff.swift */,
 				022DF853D92D845E1D00F0E6 /* ApprovalResponder.swift */,
+				3FD100F8535AFC944FEEA960 /* AttachmentUpload.swift */,
 				EA19D67E64E6BC861BA6083F /* BackgroundLease.swift */,
 				7F6FE9D7F1FBAB1A65EDA562 /* HermesHTTP.swift */,
 				7A87F904778F7AD694B573F1 /* HermesSocket.swift */,
@@ -960,6 +964,7 @@
 				765EF247204218360E128232 /* AgentBoard.swift in Sources */,
 				04581661EB3A5A1D92D6F2EF /* AgentDirectory.swift in Sources */,
 				26EA6DAF8C14AE3055797FA9 /* AgentHandoff.swift in Sources */,
+				F43978C356C8A3DE6136E968 /* AttachmentUpload.swift in Sources */,
 				57F98E94FEF48A0689BCC7F7 /* ChatMarkdown.swift in Sources */,
 				EFBBE921CF52F2FBB2759188 /* ConfigurationValue.swift in Sources */,
 				D380F0A46A3E2847282467AA /* ConnectionProblem.swift in Sources */,
@@ -1026,6 +1031,7 @@
 				2385223B5DEAB01545E54893 /* ApprovalsSettingsView.swift in Sources */,
 				37B840ACE70090B835E45DF9 /* AskAgentIntent.swift in Sources */,
 				27316298D68C4B149E54621E /* AttachSheet.swift in Sources */,
+				7FC2581B142A58EE441AAE27 /* AttachmentUpload.swift in Sources */,
 				EEF0B72EEC204B07A6808D5A /* BackgroundLease.swift in Sources */,
 				310DFB70B3DD5F4DA5D1F973 /* ChatComposer.swift in Sources */,
 				3C71872B6874298E0B73C4F5 /* ChatHeader.swift in Sources */,
@@ -1248,7 +1254,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -1430,7 +1436,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

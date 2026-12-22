@@ -20,10 +20,10 @@ extension AppModel {
             await self.persistNow()
             let selection = self.selectionGeneration
             do {
-                for item in message.attachments ?? [] where item.isImage {
+                for item in message.attachments ?? [] where item.isImage && item.remoteMime == nil {
                     guard let path = item.remotePath else { continue }
                     self.imageCleanup[chat.runtimeID, default: []].append(path)
-                    _ = try await socket.call("image.attach", ["session_id": .string(chat.runtimeID), "path": .string(URL(fileURLWithPath: path).absoluteString)], sessionProfile: chat.profile)
+                    try await socket.attachImage(path, to: chat.runtimeID, profile: chat.profile)
                 }
                 PushNotifications.shared.expect(message.submissionID, text: message.wireText, in: chat, over: self.http)
                 let receipt = try await socket.call("prompt.submit", Self.submission(message, runtime: chat.runtimeID, queued: runs), sessionProfile: chat.profile)
@@ -67,6 +67,7 @@ extension AppModel {
         var body: [String: JSONValue] = ["session_id": .string(runtime), "text": .string(message.wireText)]
         if let id = message.submissionID { body["submission_id"] = .string(id) }
         if queued { body["queued"] = true }
+        if let images = message.attachments?.submitted, !images.isEmpty { body["attachments"] = .array(images) }
         return .object(body)
     }
 
